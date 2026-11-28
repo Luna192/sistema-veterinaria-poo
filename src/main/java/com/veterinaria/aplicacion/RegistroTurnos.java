@@ -150,8 +150,7 @@ public class RegistroTurnos {
                 if (!guarderia.tieneCupo(ocupacionMaxima)) {
 
                     throw new DatosInvalidosException(
-                            "No hay cupos disponibles en la guarderia "
-                                    + "durante el horario solicitado.");
+                            "No hay cupos disponibles en la guarderia " + "durante el horario solicitado.");
                 }
             }
         }
