@@ -19,6 +19,7 @@
         <class>com.veterinaria.modelo.Vacunacion</class>
         <class>com.veterinaria.modelo.Peluqueria</class>
         <class>com.veterinaria.modelo.Guarderia</class>
+        <class>com.veterinaria.modelo.AplicacionVacuna</class>
 
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
 
