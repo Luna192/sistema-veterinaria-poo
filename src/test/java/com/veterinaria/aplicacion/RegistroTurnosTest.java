@@ -842,4 +842,32 @@ class RegistroTurnosTest {
                 assertTrue(registro.getTurnos().isEmpty());
         }
 
+        @Test
+        void rechazaGuarderiaConSalidaEnOtroDia() {
+                RegistroTurnos registro = new RegistroTurnos();
+
+                Cliente ana = new Cliente(
+                                "Ana", "Perez", "123", "123456", "");
+
+                Mascota toby = ana.registrarMascota(
+                                "F-1", "Toby", Especie.PERRO, "",
+                                LocalDate.now().minusYears(3));
+
+                Guarderia guarderia = new Guarderia(
+                                "Guarderia", new BigDecimal("15000"), 120, 10);
+
+                LocalDateTime inicio = LocalDate.now().plusDays(3).atTime(9, 0);
+
+                Turno turno = new Turno(
+                                toby, null,
+                                List.of(new DetalleTurno(guarderia, 1440)),
+                                inicio);
+
+                assertThrows(DatosInvalidosException.class,
+                                () -> registro.registrar(turno));
+
+                assertTrue(registro.getTurnos().isEmpty());
+                assertEquals(EstadoTurno.PENDIENTE, turno.getEstado());
+        }
+
 }
