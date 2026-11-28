@@ -14,6 +14,11 @@
         <class>com.veterinaria.modelo.Mascota</class>
         <class>com.veterinaria.modelo.Veterinario</class>
         <class>com.veterinaria.modelo.Vacuna</class>
+        <class>com.veterinaria.modelo.Servicio</class>
+        <class>com.veterinaria.modelo.ConsultaMedica</class>
+        <class>com.veterinaria.modelo.Vacunacion</class>
+        <class>com.veterinaria.modelo.Peluqueria</class>
+        <class>com.veterinaria.modelo.Guarderia</class>
 
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
 
