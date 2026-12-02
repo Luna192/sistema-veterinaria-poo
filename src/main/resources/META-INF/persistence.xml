@@ -20,6 +20,8 @@
         <class>com.veterinaria.modelo.Peluqueria</class>
         <class>com.veterinaria.modelo.Guarderia</class>
         <class>com.veterinaria.modelo.AplicacionVacuna</class>
+        <class>com.veterinaria.modelo.Turno</class>
+        <class>com.veterinaria.modelo.DetalleTurno</class>
 
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
 
