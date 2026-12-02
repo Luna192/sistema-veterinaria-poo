@@ -82,6 +82,20 @@ public class ServicioTurnos {
         }
     }
 
+        public List<Opcion<Turno>> listarOpcionesTurnos() {
+        try (EntityManager em = fabrica.createEntityManager()) {
+            return new RepositorioTurnos(em).listar().stream()
+                    .map(turno -> new Opcion<>(
+                            (Long) fabrica.getPersistenceUnitUtil()
+                                    .getIdentifier(turno),
+                            turno.getFechaHoraInicio() + " - "
+                                    + turno.getMascota().getNumeroFicha() + " - "
+                                    + turno.getMascota().getNombre(),
+                            turno))
+                    .toList();
+        }
+    }
+
     public Turno consultarTurno(Long turnoId) {
         try (EntityManager em = fabrica.createEntityManager()) {
             return buscarTurno(em, turnoId);
