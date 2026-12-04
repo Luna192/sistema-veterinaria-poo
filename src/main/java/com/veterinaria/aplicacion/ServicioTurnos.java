@@ -51,11 +51,9 @@ public class ServicioTurnos {
                     detalles,
                     fechaHoraInicio);
 
-            RepositorioTurnos repositorio =
-                    new RepositorioTurnos(em);
+            RepositorioTurnos repositorio = new RepositorioTurnos(em);
 
-            RegistroTurnos registro =
-                    new RegistroTurnos(repositorio.listar());
+            RegistroTurnos registro = new RegistroTurnos(repositorio.listar());
 
             registro.registrar(nuevo);
 
@@ -66,6 +64,35 @@ public class ServicioTurnos {
     public List<Turno> listarTurnos() {
         try (EntityManager em = fabrica.createEntityManager()) {
             return new RepositorioTurnos(em).listar();
+        }
+    }
+
+    public List<Turno> consultarHistorial(
+            Long clienteId,
+            String numeroFicha) {
+
+        try (EntityManager em = fabrica.createEntityManager()) {
+            Mascota mascota = buscarMascota(
+                    em, clienteId, numeroFicha);
+
+            RegistroTurnos registro = new RegistroTurnos(
+                    new RepositorioTurnos(em).listar());
+
+            return registro.consultarHistorial(mascota);
+        }
+    }
+
+        public List<Opcion<Turno>> listarOpcionesTurnos() {
+        try (EntityManager em = fabrica.createEntityManager()) {
+            return new RepositorioTurnos(em).listar().stream()
+                    .map(turno -> new Opcion<>(
+                            (Long) fabrica.getPersistenceUnitUtil()
+                                    .getIdentifier(turno),
+                            turno.getFechaHoraInicio() + " - "
+                                    + turno.getMascota().getNumeroFicha() + " - "
+                                    + turno.getMascota().getNombre(),
+                            turno))
+                    .toList();
         }
     }
 
@@ -176,8 +203,7 @@ public class ServicioTurnos {
         String ficha = numeroFicha.strip();
 
         return cliente.getMascotas().stream()
-                .filter(mascota ->
-                        mascota.getNumeroFicha().equals(ficha))
+                .filter(mascota -> mascota.getNumeroFicha().equals(ficha))
                 .findFirst()
                 .orElseThrow(() -> new DatosInvalidosException(
                         "No existe una mascota con esa ficha para el cliente."));
