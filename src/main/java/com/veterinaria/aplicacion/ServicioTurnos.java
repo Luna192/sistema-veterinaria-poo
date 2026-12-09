@@ -51,9 +51,11 @@ public class ServicioTurnos {
                     detalles,
                     fechaHoraInicio);
 
-            RepositorioTurnos repositorio = new RepositorioTurnos(em);
+            RepositorioTurnos repositorio =
+                    new RepositorioTurnos(em);
 
-            RegistroTurnos registro = new RegistroTurnos(repositorio.listar());
+            RegistroTurnos registro =
+                    new RegistroTurnos(repositorio.listar());
 
             registro.registrar(nuevo);
 
@@ -82,7 +84,7 @@ public class ServicioTurnos {
         }
     }
 
-        public List<Opcion<Turno>> listarOpcionesTurnos() {
+    public List<Opcion<Turno>> listarOpcionesTurnos() {
         try (EntityManager em = fabrica.createEntityManager()) {
             return new RepositorioTurnos(em).listar().stream()
                     .map(turno -> new Opcion<>(
@@ -203,7 +205,8 @@ public class ServicioTurnos {
         String ficha = numeroFicha.strip();
 
         return cliente.getMascotas().stream()
-                .filter(mascota -> mascota.getNumeroFicha().equals(ficha))
+                .filter(mascota ->
+                        mascota.getNumeroFicha().equals(ficha))
                 .findFirst()
                 .orElseThrow(() -> new DatosInvalidosException(
                         "No existe una mascota con esa ficha para el cliente."));
@@ -254,13 +257,20 @@ public class ServicioTurnos {
                         "Uno de los servicios solicitados no existe.");
             }
 
+            DetalleTurno detalle;
+
             if (solicitado.duracionMinutos() == null) {
-                detalles.add(new DetalleTurno(servicio));
+                detalle = new DetalleTurno(servicio);
             } else {
-                detalles.add(new DetalleTurno(
+                detalle = new DetalleTurno(
                         servicio,
-                        solicitado.duracionMinutos()));
+                        solicitado.duracionMinutos());
             }
+
+            detalle.registrarObservaciones(
+                    solicitado.observaciones());
+
+            detalles.add(detalle);
         }
 
         return detalles;
