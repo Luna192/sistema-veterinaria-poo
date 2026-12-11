@@ -71,6 +71,11 @@ public final class ContextoAplicacion implements AutoCloseable {
         return servicioCatalogos;
     }
 
+    public Long obtenerIdentificador(Object entidad) {
+        Objects.requireNonNull(entidad, "La entidad es obligatoria.");
+        return (Long) fabrica.getPersistenceUnitUtil().getIdentifier(entidad);
+    }
+
     @Override
     public void close() {
         if (fabrica.isOpen()) {
