@@ -94,6 +94,12 @@ public class ServicioVacunaciones {
         }
     }
 
+    public List<AplicacionVacuna> listarAplicaciones() {
+        try (EntityManager em = fabrica.createEntityManager()) {
+            return new RepositorioAplicacionesVacuna(em).listar();
+        }
+    }
+
     public List<AplicacionVacuna> consultarAlertas(LocalDate fechaActual) {
         return consultarAlertas(fechaActual, 30);
     }
