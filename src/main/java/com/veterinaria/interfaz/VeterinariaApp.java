@@ -2,7 +2,6 @@ package com.veterinaria.interfaz;
 
 import com.veterinaria.aplicacion.ContextoAplicacion;
 import java.util.Locale;
-import java.util.Map;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
@@ -18,11 +17,21 @@ public class VeterinariaApp extends Application {
     public void init() {
         Locale.setDefault(Locale.forLanguageTag("es-AR"));
         try {
-            contexto = new ContextoInterfaz(ContextoAplicacion.abrir(
-                    Map.of("hibernate.show_sql", "false")));
+            contexto = new ContextoInterfaz(
+                    abrirContexto(System.getProperty("modo", "normal")));
         } catch (Exception e) {
             errorInicio = e;
         }
+    }
+
+    private static ContextoAplicacion abrirContexto(String modo) {
+        return switch (modo) {
+            case "normal" -> ContextoAplicacion.abrir();
+            case "demo" -> ContextoAplicacion.abrirEntornoDesarrollo();
+            default -> throw new IllegalArgumentException(
+                    "Modo de ejecución desconocido: " + modo
+                            + ". Usá «normal» o «demo».");
+        };
     }
 
     @Override
