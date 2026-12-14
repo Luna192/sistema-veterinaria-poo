@@ -9,11 +9,14 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.shape.SVGPath;
 import static com.veterinaria.interfaz.Componentes.*;
 
 public final class TurnosController {
@@ -22,13 +25,118 @@ public final class TurnosController {
 
     public Node vista() {
         TableView<Opcion<Turno>> tabla = tabla("tabla-turnos");
-        tabla.getColumns().add(columna("Fecha y hora", o -> o.valor().getFechaHoraInicio().format(FECHA_HORA)));
-        tabla.getColumns().add(columna("Mascota / ficha", o -> o.valor().getMascota().getNombre()
+        tabla.getColumns().add(columna("Fecha y hora", o -> o.valor().getFechaHoraInicio()
+                .format(FECHA) + " · " + o.valor().getFechaHoraInicio().format(
+                        java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + " hs · "
+                + o.valor().calcularDuracionTotal() + " min"));
+        tabla.getColumns().add(columna("Paciente / ficha", o -> o.valor().getMascota().getNombre()
                 + " · " + o.valor().getMascota().getNumeroFicha()));
+        tabla.getColumns().add(columna("Propietario", o -> propietario(o.valor())));
         tabla.getColumns().add(columna("Servicios", o -> servicios(o.valor())));
         tabla.getColumns().add(columna("Veterinario", o -> veterinario(o.valor())));
-        tabla.getColumns().add(columna("Total reservado", o -> dinero(o.valor().calcularImporte())));
-        tabla.getColumns().add(columna("Estado", o -> o.valor().getEstado().toString()));
+        tabla.getColumns().add(columna("Total fijo", o -> dinero(o.valor().calcularImporte())));
+        TableColumn<Opcion<Turno>, String> columnaEstado =
+                columna("Estado", o -> o.valor().getEstado().name());
+        columnaEstado.setCellFactory(columna -> new TableCell<>() {
+            private final Label insignia = new Label();
+
+            {
+                insignia.getStyleClass().add("turno-status-badge");
+                setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            }
+
+            @Override
+            protected void updateItem(String valor, boolean vacia) {
+                super.updateItem(valor, vacia);
+                if (vacia || valor == null) {
+                    setGraphic(null);
+                    return;
+                }
+                insignia.setText(capitalizarEstado(valor));
+                insignia.getStyleClass().removeAll(
+                        "turno-pending", "turno-confirmed", "turno-attended", "turno-cancelled");
+                insignia.getStyleClass().add(switch (valor) {
+                    case "PENDIENTE" -> "turno-pending";
+                    case "CONFIRMADO" -> "turno-confirmed";
+                    case "ATENDIDO" -> "turno-attended";
+                    case "CANCELADO" -> "turno-cancelled";
+                    default -> throw new IllegalStateException("Estado de turno desconocido: " + valor);
+                });
+                setGraphic(insignia);
+            }
+        });
+        tabla.getColumns().add(columnaEstado);
+
+        TableColumn<Opcion<Turno>, Opcion<Turno>> acciones =
+                new TableColumn<>("Acciones");
+        acciones.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue()));
+        acciones.setMinWidth(190);
+        acciones.setPrefWidth(205);
+        acciones.setSortable(false);
+        acciones.setCellFactory(columna -> new TableCell<>() {
+            private final Button detalle = botonIcono("detalle-turno", "Ver detalle",
+                    "M2 12C4.2 7.8 7.5 5.5 12 5.5S19.8 7.8 22 12c-2.2 4.2-5.5 6.5-10 6.5S4.2 16.2 2 12Z M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9Z",
+                    null, () -> ejecutarEnFila(TurnosController.this::verDetalle));
+            private final Button confirmar = botonIcono("confirmar-turno", "Confirmar turno",
+                    "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Z M8 12l2.5 2.5L16.5 8.5",
+                    "table-action-primary", () -> ejecutarEnFila(TurnosController.this::confirmar));
+            private final Button consulta = botonIcono("resultado-turno", "Registrar consulta",
+                    "M7 3h10v18H7z M10 8h4 M10 12h4 M10 16h3",
+                    null, () -> ejecutarEnFila(TurnosController.this::registrarConsulta));
+            private final Button vacuna = botonIcono("vacuna-turno", "Registrar vacuna",
+                    "M4 20l5-5 M8 16l2 2 M12 12l7-7 3 3-7 7 M16 6l3 3 M3 21l2-2",
+                    null, () -> ejecutarEnFila(opcion -> new VacunacionesController(
+                            principal).registrarVacunacion(opcion)));
+            private final Button atender = botonIcono("atender-turno", "Marcar atendido",
+                    "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Z M8 12l2.5 2.5L16.5 8.5",
+                    "table-action-primary", () -> ejecutarEnFila(TurnosController.this::atender));
+            private final Button cancelar = botonIcono("cancelar-turno", "Cancelar turno",
+                    "M6 6l12 12 M18 6L6 18", "table-action-danger",
+                    () -> ejecutarEnFila(TurnosController.this::cancelar));
+            private final HBox botones = new HBox(4, detalle, confirmar, consulta, vacuna, atender, cancelar);
+
+            {
+                botones.setAlignment(Pos.CENTER);
+                cancelar.setTooltip(new Tooltip(
+                        "Solo se permite cancelar con más de 24 horas de anticipación."));
+            }
+
+            private void ejecutarEnFila(java.util.function.Consumer<Opcion<Turno>> accion) {
+                TableRow<Opcion<Turno>> fila = getTableRow();
+                if (fila != null && fila.getItem() != null) accion.accept(fila.getItem());
+            }
+
+            @Override
+            protected void updateItem(Opcion<Turno> opcion, boolean vacia) {
+                super.updateItem(opcion, vacia);
+                if (vacia || opcion == null) {
+                    setGraphic(null);
+                    return;
+                }
+                Turno turno = opcion.valor();
+                boolean mascotaActiva = turno.getMascota().estaActiva();
+                boolean confirmado = turno.getEstado() == EstadoTurno.CONFIRMADO;
+                boolean pendiente = turno.getEstado() == EstadoTurno.PENDIENTE;
+                detalle.setAccessibleText("Ver detalle del turno de "
+                        + turno.getMascota().getNombre());
+                confirmar.setDisable(!mascotaActiva || !pendiente);
+                consulta.setDisable(!mascotaActiva || !confirmado
+                        || turno.getDetalles().stream()
+                                .noneMatch(d -> d.getServicio().requiereRegistroMedico()));
+                vacuna.setDisable(!mascotaActiva || !confirmado
+                        || turno.getDetalles().stream().noneMatch(d ->
+                                d.getServicio() instanceof Vacunacion
+                                        && d.getAplicacionVacuna().isEmpty()));
+                atender.setDisable(!mascotaActiva || !confirmado);
+                cancelar.setDisable((!pendiente && !confirmado)
+                        || Duration.between(LocalDateTime.now(),
+                                turno.getFechaHoraInicio()).compareTo(Duration.ofHours(24)) <= 0);
+                setGraphic(botones);
+            }
+        });
+        tabla.getColumns().add(acciones);
+        tabla.setPrefHeight(420);
+
         FilteredList<Opcion<Turno>> filtrados = new FilteredList<>(
                 FXCollections.observableArrayList(principal.datos().turnos()));
         mostrarFiltrados(tabla, filtrados);
@@ -42,65 +150,89 @@ public final class TurnosController {
         ComboBox<Opcion<Veterinario>> veterinario = combo("filtro-veterinario-turnos", principal.datos().veterinarios());
         veterinario.getItems().add(0, todos);
         veterinario.setValue(todos);
+        veterinario.setPrefWidth(190);
         DatePicker fecha = new DatePicker();
         fecha.setId("filtro-fecha-turnos");
         fecha.setPromptText("Todas las fechas");
         fecha.setPrefWidth(165);
-        Runnable filtrar = () -> filtrados.setPredicate(opcion -> {
+        Runnable filtrar = () -> {
+            String consulta = normalizar(buscar.getText());
+            String estadoElegido = estado.getValue();
+            Opcion<Veterinario> veterinarioElegido = veterinario.getValue();
+            LocalDate fechaElegida = fecha.getValue();
+            filtrados.setPredicate(opcion -> {
             Turno turno = opcion.valor();
-            Mascota mascota = turno.getMascota();
-            Cliente cliente = mascota.getCliente();
-            String texto = mascota.getNombre() + " " + mascota.getNumeroFicha() + " "
-                    + cliente.getNombre() + " " + cliente.getApellido();
-            return normalizar(texto).contains(normalizar(buscar.getText()))
-                    && (estado.getValue().equals("Todos los estados") || turno.getEstado().name().equals(estado.getValue()))
-                    && (veterinario.getValue() == null || veterinario.getValue().id() == null
-                        || turno.getVeterinario().map(v -> principal.contexto().id(v).equals(veterinario.getValue().id())).orElse(false))
-                    && (fecha.getValue() == null || turno.getFechaHoraInicio().toLocalDate().equals(fecha.getValue()));
-        });
+                String campos = turno.getMascota().getNombre() + " "
+                        + turno.getMascota().getNumeroFicha() + " " + propietario(turno) + " "
+                        + servicios(turno) + " " + veterinario(turno);
+                return normalizar(campos).contains(consulta)
+                        && ("Todos los estados".equals(estadoElegido)
+                                || turno.getEstado().name().equals(estadoElegido))
+                        && (veterinarioElegido == null || veterinarioElegido.id() == null
+                                || turno.getVeterinario().map(v -> principal.contexto().id(v)
+                                        .equals(veterinarioElegido.id())).orElse(false))
+                        && (fechaElegida == null
+                                || turno.getFechaHoraInicio().toLocalDate().equals(fechaElegida));
+            });
+            tabla.setPlaceholder(etiqueta(principal.datos().turnos().isEmpty()
+                            ? "Todavía no hay turnos registrados."
+                            : "No hay turnos que coincidan con los filtros.",
+                    "turnos-empty"));
+        };
         buscar.textProperty().addListener((o, a, b) -> filtrar.run());
         estado.valueProperty().addListener((o, a, b) -> filtrar.run());
         veterinario.valueProperty().addListener((o, a, b) -> filtrar.run());
         fecha.valueProperty().addListener((o, a, b) -> filtrar.run());
-        Button detalle = boton("Ver detalle", "detalle-turno", () -> verDetalle(tabla.getSelectionModel().getSelectedItem()));
-        Button confirmar = boton("Confirmar", "confirmar-turno", () -> {
-            Long id = tabla.getSelectionModel().getSelectedItem().id();
-            principal.modificar(() -> principal.contexto().turnos().confirmarTurno(id), "Turno confirmado.");
-        });
-        Button consulta = boton("Registrar consulta", "resultado-turno", () -> registrarConsulta(tabla.getSelectionModel().getSelectedItem()));
-        Button vacuna = boton("Registrar vacuna", "vacuna-turno", () -> new HistorialController(principal, true)
-                .registrarVacunacion(tabla.getSelectionModel().getSelectedItem()));
-        Button atender = boton("Marcar atendido", "atender-turno", () -> {
-            Long id = tabla.getSelectionModel().getSelectedItem().id();
-            principal.modificar(() -> principal.contexto().turnos().marcarAtendido(id), "Atención finalizada. Disponible en el historial.");
-        });
-        Button cancelar = boton("Cancelar turno", "cancelar-turno", () -> cancelar(tabla.getSelectionModel().getSelectedItem()));
-        cancelar.getStyleClass().add("danger");
-        cancelar.setTooltip(new Tooltip("Solo se permite cancelar con más de 24 horas de anticipación."));
-        List<Button> botones = List.of(detalle, confirmar, consulta, vacuna, atender, cancelar);
-        botones.forEach(b -> b.setDisable(true));
-        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, opcion) -> {
-            botones.forEach(b -> b.setDisable(opcion == null));
-            if (opcion == null) return;
-            Turno turno = opcion.valor();
-            boolean activo = turno.getMascota().estaActiva();
-            boolean confirmado = turno.getEstado() == EstadoTurno.CONFIRMADO;
-            confirmar.setDisable(!activo || turno.getEstado() != EstadoTurno.PENDIENTE);
-            consulta.setDisable(!activo || !confirmado || turno.getDetalles().stream()
-                    .noneMatch(d -> d.getServicio().requiereRegistroMedico()));
-            vacuna.setDisable(!activo || !confirmado || turno.getDetalles().stream()
-                    .noneMatch(d -> d.getServicio() instanceof Vacunacion && d.getAplicacionVacuna().isEmpty()));
-            atender.setDisable(!activo || !confirmado);
-            cancelar.setDisable((turno.getEstado() != EstadoTurno.PENDIENTE && !confirmado)
-                    || Duration.between(LocalDateTime.now(), turno.getFechaHoraInicio()).compareTo(Duration.ofHours(24)) <= 0);
-        });
-        FlowPane acciones = new FlowPane(8, 8);
-        acciones.getChildren().addAll(botones);
-        return pagina("Turnos", "Reservá servicios consecutivos y registrá cada atención.",
-                fila(primario("Nuevo turno", "nuevo-turno", this::nuevoTurno), buscar),
-                fila(estado, veterinario, fecha, boton("Limpiar fecha", "limpiar-fecha", () -> fecha.setValue(null))),
-                tarjeta(tabla, acciones),
-                etiqueta("Cancelaciones: más de 24 horas de anticipación. Los turnos atendidos y cancelados conservan sus datos.", "muted"));
+        filtrar.run();
+
+        long pendientes = contar(EstadoTurno.PENDIENTE);
+        long confirmados = contar(EstadoTurno.CONFIRMADO);
+        long atendidos = contar(EstadoTurno.ATENDIDO);
+        TilePane indicadores = new TilePane();
+        indicadores.setId("turnos-resumen");
+        indicadores.setPrefColumns(4);
+        indicadores.setHgap(12);
+        indicadores.setVgap(12);
+        indicadores.getStyleClass().add("turnos-metrics");
+        indicadores.getChildren().setAll(
+                indicador("Turnos registrados", principal.datos().turnos().size()),
+                indicador("Pendientes", pendientes),
+                indicador("Confirmados", confirmados),
+                indicador("Atendidos", atendidos));
+
+        TextField buscarFiltro = buscar;
+        DatePicker fechaFiltro = fecha;
+        HBox filtrosFecha = fila(fecha,
+                boton("Limpiar fecha", "limpiar-fecha", () -> fechaFiltro.setValue(null)));
+        GridPane filtros = new GridPane();
+        filtros.setHgap(12);
+        filtros.setVgap(12);
+        ColumnConstraints busquedaCol = new ColumnConstraints();
+        busquedaCol.setPercentWidth(48);
+        busquedaCol.setHgrow(Priority.ALWAYS);
+        ColumnConstraints veterinarioCol = new ColumnConstraints();
+        veterinarioCol.setPercentWidth(23);
+        veterinarioCol.setHgrow(Priority.ALWAYS);
+        ColumnConstraints estadoCol = new ColumnConstraints();
+        estadoCol.setPercentWidth(29);
+        estadoCol.setHgrow(Priority.ALWAYS);
+        filtros.getColumnConstraints().addAll(busquedaCol, veterinarioCol, estadoCol);
+        filtros.add(buscarFiltro, 0, 0);
+        filtros.add(veterinario, 1, 0);
+        filtros.add(estado, 2, 0);
+        filtros.add(filtrosFecha, 0, 1, 3, 1);
+        GridPane.setHgrow(buscarFiltro, Priority.ALWAYS);
+        GridPane.setHgrow(veterinario, Priority.ALWAYS);
+        GridPane.setHgrow(estado, Priority.ALWAYS);
+
+        return pagina("Turnos",
+                "Gestioná la agenda clínica, los servicios secuenciales y la disponibilidad de Guardería.",
+                fila(primario("Nuevo turno", "nuevo-turno", this::nuevoTurno)),
+                indicadores,
+                tarjeta(etiqueta("Buscar y filtrar", "section-title"), filtros),
+                tarjeta(tabla),
+                etiqueta("La disponibilidad y las reglas del turno se validan al registrarlo. "
+                        + "Los turnos atendidos y cancelados conservan sus datos.", "muted"));
     }
 
     public void nuevoTurno() {
@@ -125,7 +257,11 @@ public final class TurnosController {
         Spinner<Integer> duracion = new Spinner<>(1, 1439, 240);
         duracion.setId("turno-duracion-guarderia");
         duracion.setEditable(false);
-        Label ayudaGuarderia = etiqueta("Guardería: hasta 10 mascotas simultáneas. Ingreso y salida dentro del mismo día. La disponibilidad se verifica para toda la estadía.", "alert-info");
+        Label ayudaGuarderia = etiqueta("Guardería: ingreso y salida el mismo día, sin pernocte. "
+                + "La capacidad y los solapamientos se validan al registrar el turno.", "alert-info");
+        Label detalleMascota = etiqueta("Seleccioná una mascota para ver su ficha y propietario.",
+                "turno-pet-preview");
+        detalleMascota.setId("turno-mascota-detalle");
         ListView<Prestacion> prestaciones = new ListView<>();
         prestaciones.setId("turno-prestaciones");
         prestaciones.setPrefHeight(150);
@@ -139,17 +275,39 @@ public final class TurnosController {
             boolean requiere = prestaciones.getItems().stream().anyMatch(p -> p.servicio().valor().requiereVeterinario());
             veterinario.setDisable(!requiere);
             veterinario.setPromptText(requiere ? "Seleccionar profesional…" : "No requiere veterinario");
+            if (mascota.getValue() != null) {
+                FichaMascota ficha = mascota.getValue();
+                Mascota paciente = ficha.mascota();
+                detalleMascota.setText(paciente.getNombre() + " · "
+                        + paciente.getNumeroFicha() + " · " + paciente.getEspecie()
+                        + (paciente.getRaza().isPresent()
+                                ? " · " + paciente.getRaza().orElseThrow() : "")
+                        + "\nPropietario: " + ficha.propietario());
+            } else {
+                detalleMascota.setText("Seleccioná una mascota para ver su ficha y propietario.");
+            }
             BigDecimal total = BigDecimal.ZERO;
             int minutos = 0;
-            LocalDateTime inicio = null;
-            try { inicio = leerFecha(fecha).atTime(LocalTime.parse(hora.getText().strip())); }
-            catch (RuntimeException ignorado) { /* La validación se muestra al guardar. */ }
+            if (prestaciones.getItems().isEmpty()) {
+                resumen.setText("Agregá servicios para ver la duración y el total estimados.");
+                return;
+            }
+            LocalDateTime inicio;
+            try {
+                LocalDate dia = fecha.getValue();
+                if (dia == null) throw new DateTimeParseException(
+                        "Indicá una fecha.", "", 0);
+                inicio = dia.atTime(LocalTime.parse(hora.getText().strip()));
+            } catch (DateTimeParseException e) {
+                resumen.setText("Indicá una fecha y una hora válidas para ver el cronograma.");
+                return;
+            }
             StringBuilder texto = new StringBuilder();
             for (Prestacion p : prestaciones.getItems()) {
                 total = total.add(p.servicio().valor().calcularImporte());
-                if (inicio != null) texto.append(inicio.plusMinutes(minutos).format(FECHA_HORA)).append(" → ")
-                        .append(inicio.plusMinutes(minutos + p.minutos()).format(FECHA_HORA)).append(" · ");
-                texto.append(p).append('\n');
+                texto.append(inicio.plusMinutes(minutos).format(FECHA_HORA)).append(" → ")
+                        .append(inicio.plusMinutes(minutos + p.minutos()).format(FECHA_HORA))
+                        .append(" · ").append(p).append('\n');
                 minutos += p.minutos();
             }
             texto.append("Duración total: ").append(minutos).append(" min · Total: ").append(dinero(total));
@@ -163,8 +321,6 @@ public final class TurnosController {
         Button agregar = boton("Agregar servicio", "turno-agregar-servicio", () -> {
             try {
                 Opcion<Servicio> seleccion = requerido(servicio, "un servicio");
-                if (prestaciones.getItems().stream().anyMatch(p -> p.servicio().id().equals(seleccion.id())))
-                    throw new DatosInvalidosException("El servicio ya está incluido en el turno.");
                 int minutos = seleccion.valor() instanceof Guarderia ? duracion.getValue() : seleccion.valor().getDuracionMinutos();
                 prestaciones.getItems().add(new Prestacion(seleccion, minutos, observaciones.getText().strip()));
                 observaciones.clear();
@@ -181,7 +337,10 @@ public final class TurnosController {
         Button bajar = boton("Bajar", "turno-bajar-servicio", () -> mover(prestaciones, 1, recalcular));
         fecha.valueProperty().addListener((o, a, b) -> recalcular.run());
         hora.textProperty().addListener((o, a, b) -> recalcular.run());
+        mascota.valueProperty().addListener((o, a, b) -> recalcular.run());
+        veterinario.setId("turno-veterinario");
         formulario.campo("Mascota activa *", mascota);
+        formulario.bloque(tarjeta(detalleMascota));
         formulario.campo("Fecha *", fecha);
         formulario.campo("Hora de inicio *", hora);
         formulario.campo("Servicio", servicio);
@@ -193,6 +352,9 @@ public final class TurnosController {
         formulario.campo("Veterinario", veterinario);
         formulario.bloque(resumen);
         formulario.bloque(ayudaGuarderia);
+        formulario.bloque(etiqueta(
+                "La disponibilidad real de mascota, veterinario y Guardería se verifica al guardar.",
+                "muted"));
         formulario.alGuardar(() -> {
             FichaMascota ficha = requerido(mascota, "una mascota activa");
             LocalDate dia = leerFecha(fecha);
@@ -233,6 +395,7 @@ public final class TurnosController {
         detalles.getItems().setAll(turno.getDetalles());
         VBox contenido = tarjeta(etiqueta(turno.getMascota().getNombre() + " · " + turno.getMascota().getNumeroFicha(), "section-title"),
                 etiqueta(turno.getFechaHoraInicio().format(FECHA_HORA) + " · " + turno.getEstado(), "muted"),
+                etiqueta("Propietario: " + propietario(turno), "muted"),
                 etiqueta("Veterinario: " + veterinario(turno) + " · Duración: " + turno.calcularDuracionTotal()
                         + " min · Total: " + dinero(turno.calcularImporte()), "muted"), detalles);
         for (DetalleTurno detalle : turno.getDetalles()) {
@@ -247,7 +410,18 @@ public final class TurnosController {
         dialogo.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         dialogo.getDialogPane().setContent(desplazable(contenido));
         dialogo.getDialogPane().setPrefWidth(850);
+        dialogo.getDialogPane().setId("detalle-turno-dialog");
         dialogo.show();
+    }
+
+    private void confirmar(Opcion<Turno> opcion) {
+        principal.modificar(() -> principal.contexto().turnos().confirmarTurno(opcion.id()),
+                "Turno confirmado.");
+    }
+
+    private void atender(Opcion<Turno> opcion) {
+        principal.modificar(() -> principal.contexto().turnos().marcarAtendido(opcion.id()),
+                "Atención finalizada. Disponible en el historial.");
     }
 
     private void registrarConsulta(Opcion<Turno> opcion) {
@@ -299,8 +473,50 @@ public final class TurnosController {
         return turno.getDetalles().stream().map(d -> d.getServicio().getNombre()).collect(Collectors.joining(" + "));
     }
 
+    private static String propietario(Turno turno) {
+        Cliente cliente = turno.getMascota().getCliente();
+        return cliente.getNombre() + " " + cliente.getApellido();
+    }
+
     public static String veterinario(Turno turno) {
         return turno.getVeterinario().map(v -> v.getNombre() + " " + v.getApellido()).orElse("No requiere");
+    }
+
+    private long contar(EstadoTurno estado) {
+        return principal.datos().turnos().stream()
+                .filter(o -> o.valor().getEstado() == estado).count();
+    }
+
+    private static Node indicador(String titulo, long cantidad) {
+        VBox contenido = new VBox(5,
+                etiqueta(titulo, "turno-metric-label"),
+                etiqueta(Long.toString(cantidad), "turno-metric-value"));
+        contenido.getStyleClass().add("turno-metric");
+        return contenido;
+    }
+
+    private static String capitalizarEstado(String estado) {
+        String minusculas = estado.toLowerCase(java.util.Locale.ROOT);
+        return minusculas.substring(0, 1).toUpperCase(java.util.Locale.forLanguageTag("es-AR"))
+                + minusculas.substring(1);
+    }
+
+    private static Button botonIcono(String id, String nombre,
+            String forma, String clase, Runnable accion) {
+        Button boton = boton("", id, accion);
+        boton.setAccessibleText(nombre);
+        boton.setTooltip(new Tooltip(nombre));
+        boton.setFocusTraversable(true);
+        boton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        boton.getStyleClass().add("table-action-button");
+        if (clase != null) boton.getStyleClass().add(clase);
+        SVGPath icono = new SVGPath();
+        icono.setContent(forma);
+        icono.setScaleX(0.72);
+        icono.setScaleY(0.72);
+        icono.getStyleClass().add("table-action-icon");
+        boton.setGraphic(icono);
+        return boton;
     }
 
     private record Prestacion(Opcion<Servicio> servicio, int minutos, String observaciones) {
