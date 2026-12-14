@@ -28,6 +28,7 @@ public class PrincipalController {
     @FXML private ToggleButton navClientes;
     @FXML private ToggleButton navTurnos;
     @FXML private ToggleButton navHistorial;
+    @FXML private ToggleButton navVacunaciones;
     @FXML private ToggleButton navCatalogos;
 
     private final BooleanProperty ocupado = new SimpleBooleanProperty(false);
@@ -40,9 +41,8 @@ public class PrincipalController {
     private DatosInterfaz datos;
     private Seccion seccion = Seccion.INICIO;
     private String fichaElegida;
-    private boolean pestanaVacunas;
     private int diasAlerta = 30;
-    private enum Seccion { INICIO, CLIENTES, TURNOS, HISTORIAL, CATALOGOS }
+    private enum Seccion { INICIO, CLIENTES, TURNOS, HISTORIAL, VACUNACIONES, CATALOGOS }
 
     public void configurar(ContextoInterfaz contexto) {
         this.contexto = contexto;
@@ -51,7 +51,10 @@ public class PrincipalController {
         progreso.managedProperty().bind(ocupado);
         ToggleGroup navegacion = new ToggleGroup();
         for (ToggleButton boton : java.util.List.of(navInicio, navClientes,
-                navTurnos, navHistorial, navCatalogos)) boton.setToggleGroup(navegacion);
+                navTurnos, navHistorial, navVacunaciones, navCatalogos)) {
+            boton.setToggleGroup(navegacion);
+        }
+        mostrarEstadoInicio("Cargando la información de la veterinaria…", false);
         recargar("Información actualizada.");
     }
 
@@ -61,12 +64,10 @@ public class PrincipalController {
     public boolean estaOcupado() { return ocupado.get(); }
     public String fichaElegida() { return fichaElegida; }
     public void recordarFicha(String ficha) { fichaElegida = ficha; }
-    public void recordarPestanaVacunas(boolean vacunas) { pestanaVacunas = vacunas; }
     public int diasAlerta() { return diasAlerta; }
 
     public void cambiarDiasAlerta(int dias) {
         diasAlerta = dias;
-        pestanaVacunas = true;
         recargar("Alertas actualizadas para los próximos " + dias + " días.");
     }
 
@@ -102,6 +103,12 @@ public class PrincipalController {
             fechaActual.setText(LocalDate.now().format(FECHA));
             mostrarSeccion();
             estado.setText(mensaje);
+        }, error -> {
+            if (datos == null) {
+                mostrarEstadoInicio("No se pudo cargar la información.\n" + mensajeError(error), true);
+            } else {
+                mostrarError(error);
+            }
         });
     }
 
@@ -125,12 +132,13 @@ public class PrincipalController {
     @FXML public void irClientes() { seccion = Seccion.CLIENTES; mostrarSeccion(); }
     @FXML public void irTurnos() { seccion = Seccion.TURNOS; mostrarSeccion(); }
     @FXML public void irHistorial() { seccion = Seccion.HISTORIAL; mostrarSeccion(); }
+    @FXML public void irVacunaciones() { seccion = Seccion.VACUNACIONES; mostrarSeccion(); }
     @FXML public void irCatalogos() { seccion = Seccion.CATALOGOS; mostrarSeccion(); }
 
     public void abrirHistorial(FichaMascota ficha, boolean vacunas) {
         fichaElegida = ficha.mascota().getNumeroFicha();
-        pestanaVacunas = vacunas;
-        irHistorial();
+        if (vacunas) irVacunaciones();
+        else irHistorial();
     }
 
     private void mostrarSeccion() {
@@ -139,8 +147,9 @@ public class PrincipalController {
             case INICIO -> inicio();
             case CLIENTES -> new ClientesController(this).vista();
             case TURNOS -> new TurnosController(this).vista();
-            case HISTORIAL -> new HistorialController(this, pestanaVacunas).vista();
-            case CATALOGOS -> catalogos();
+            case HISTORIAL -> new HistorialController(this).vista();
+            case VACUNACIONES -> new VacunacionesController(this).vista();
+            case CATALOGOS -> configuracion();
         };
         contenido.getChildren().setAll(desplazable(vista));
         switch (seccion) {
@@ -148,96 +157,326 @@ public class PrincipalController {
             case CLIENTES -> navClientes.setSelected(true);
             case TURNOS -> navTurnos.setSelected(true);
             case HISTORIAL -> navHistorial.setSelected(true);
+            case VACUNACIONES -> navVacunaciones.setSelected(true);
             case CATALOGOS -> navCatalogos.setSelected(true);
         }
     }
 
-    private Node indicador(String nombre, String valor, String detalle) {
+    private VBox indicador(String nombre, String valor, String detalle) {
         VBox caja = tarjeta(etiqueta(nombre, "muted"), etiqueta(valor, "stat-value"),
                 etiqueta(detalle, "stat-detail"));
-        HBox.setHgrow(caja, Priority.ALWAYS);
-        caja.setMaxWidth(Double.MAX_VALUE);
-        caja.setPrefWidth(200);
+        caja.getStyleClass().add("dashboard-metric");
         return caja;
     }
 
     private Node inicio() {
+        LocalDate hoy = LocalDate.now();
         long turnosHoy = datos.turnos().stream().map(Opcion::valor)
-                .filter(t -> t.getFechaHoraInicio().toLocalDate().equals(LocalDate.now()))
+                .filter(t -> t.getFechaHoraInicio().toLocalDate().equals(hoy))
                 .filter(t -> t.getEstado() != EstadoTurno.CANCELADO).count();
         long activas = datos.mascotas().stream().filter(f -> f.mascota().estaActiva()).count();
-        HBox resumen = fila(indicador("Turnos de hoy", "" + turnosHoy, "Agenda del día"),
-                indicador("Clientes", "" + datos.clientes().size(), "Propietarios registrados"),
-                indicador("Mascotas activas", "" + activas, "Fichas disponibles para atención"),
-                indicador("Alertas de vacunas", "" + datos.alertas().size(),
-                        "Vencidas o próximas en " + diasAlerta + " días"));
+        TilePane resumen = new TilePane();
+        resumen.setId("inicio-resumen");
+        resumen.getStyleClass().add("dashboard-metrics");
+        resumen.setHgap(12);
+        resumen.setVgap(12);
+        resumen.setPrefTileWidth(224);
+        resumen.setPrefTileHeight(118);
+        resumen.setTileAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        VBox indicadorAlertas = indicador("Alertas de vacunación", Integer.toString(datos.alertas().size()),
+                "Vencidas o próximas en " + diasAlerta + " días");
+        if (!datos.alertas().isEmpty()) {
+            ((Label) indicadorAlertas.getChildren().get(1)).getStyleClass().add("stat-warning");
+        }
+        resumen.getChildren().setAll(
+                indicador("Turnos de hoy", Long.toString(turnosHoy), "Excepto los cancelados"),
+                indicador("Clientes registrados", Integer.toString(datos.clientes().size()),
+                        "Propietarios en el sistema"),
+                indicador("Mascotas activas", Long.toString(activas), "Fichas disponibles para atención"),
+                indicadorAlertas);
+
+        FlowPane acciones = new FlowPane();
+        acciones.setHgap(12);
+        acciones.setVgap(12);
+        acciones.getChildren().setAll(
+                accionInicio("Registrar cliente", "Dar de alta un propietario",
+                        "inicio-cliente", () -> new ClientesController(this).nuevoCliente()),
+                accionInicio("Agregar mascota", "Crear una ficha clínica",
+                        "inicio-mascota", () -> new ClientesController(this).nuevaMascota()),
+                accionInicio("Nuevo turno", "Agendar una atención",
+                        "inicio-turno", () -> new TurnosController(this).nuevoTurno()));
 
         TableView<Opcion<Turno>> agenda = tabla("agenda-inicio");
         agenda.getColumns().add(columna("Fecha y hora", o -> o.valor().getFechaHoraInicio().format(FECHA_HORA)));
         agenda.getColumns().add(columna("Mascota", o -> o.valor().getMascota().getNombre()));
         agenda.getColumns().add(columna("Servicios", o -> TurnosController.servicios(o.valor())));
-        agenda.getColumns().add(columna("Estado", o -> o.valor().getEstado().toString()));
+        agenda.getColumns().add(columna("Veterinario", o -> o.valor().getVeterinario()
+                .map(v -> v.getNombre() + " " + v.getApellido()).orElse("Sin asignar")));
+        TableColumn<Opcion<Turno>, String> estadoTurno = columna("Estado",
+                o -> o.valor().getEstado().toString());
+        estadoTurno.setCellFactory(columna -> new TableCell<>() {
+            private final Label insignia = new Label();
+
+            {
+                insignia.getStyleClass().add("status-badge");
+                setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            }
+
+            @Override
+            protected void updateItem(String valor, boolean vacia) {
+                super.updateItem(valor, vacia);
+                if (vacia || valor == null) {
+                    setGraphic(null);
+                    return;
+                }
+                insignia.setText(valor);
+                insignia.getStyleClass().removeAll("status-pending", "status-confirmed");
+                insignia.getStyleClass().add(valor.equals(EstadoTurno.PENDIENTE.toString())
+                        ? "status-pending" : "status-confirmed");
+                setGraphic(insignia);
+            }
+        });
+        agenda.getColumns().add(estadoTurno);
+        agenda.setPlaceholder(etiqueta("No hay próximos turnos.", "dashboard-empty"));
+        LocalDateTime ahoraAgenda = LocalDateTime.now();
         agenda.getItems().setAll(datos.turnos().stream()
-                .filter(o -> o.valor().getEstado() == EstadoTurno.PENDIENTE
-                        || o.valor().getEstado() == EstadoTurno.CONFIRMADO)
-                .filter(o -> !o.valor().getFechaHoraInicio().isBefore(LocalDateTime.now()))
+                .filter(o -> o.valor().getEstado() != EstadoTurno.CANCELADO)
+                .filter(o -> !o.valor().getFechaHoraInicio().isBefore(ahoraAgenda))
                 .sorted(Comparator.comparing(o -> o.valor().getFechaHoraInicio()))
                 .limit(8).toList());
-        agenda.setPrefHeight(270);
+        agenda.setPrefHeight(330);
 
-        VBox alertas = tarjeta(etiqueta("Alertas y disponibilidad", "section-title"));
+        Label cantidadAlertas = etiqueta(Integer.toString(datos.alertas().size()), "dashboard-count");
+        HBox encabezadoAlertas = fila(etiqueta("Alertas y recordatorios", "section-title"),
+                new Region(), cantidadAlertas);
+        HBox.setHgrow(encabezadoAlertas.getChildren().get(1), Priority.ALWAYS);
+        VBox alertas = tarjeta(encabezadoAlertas);
+        alertas.getStyleClass().add("dashboard-alerts");
         for (AplicacionVacuna aplicacion : datos.alertas().stream().limit(5).toList()) {
-            boolean vencida = !LocalDate.now().isBefore(aplicacion.getFechaProximaDosis());
-            alertas.getChildren().add(etiqueta((vencida ? "Vencida · " : "Próxima · ")
-                    + aplicacion.getMascota().getNombre() + " ("
-                    + aplicacion.getMascota().getNumeroFicha() + ") · "
-                    + aplicacion.getVacuna().getNombreComercial() + " · "
-                    + aplicacion.getFechaProximaDosis().format(FECHA), vencida ? "alert-danger" : "alert-info"));
+            boolean vencida = !hoy.isBefore(aplicacion.getFechaProximaDosis());
+            String detalle = aplicacion.getVacuna().getNombreComercial() + " · "
+                    + aplicacion.getFechaProximaDosis().format(FECHA) + " · Ficha "
+                    + aplicacion.getMascota().getNumeroFicha();
+            VBox alerta = new VBox(4,
+                    etiqueta((vencida ? "Vacuna vencida · " : "Próxima a vencer · ")
+                            + aplicacion.getMascota().getNombre(), "dashboard-alert-title"),
+                    etiqueta(detalle, "dashboard-alert-detail"));
+            alerta.getStyleClass().add(vencida ? "alert-danger" : "alert-warning");
+            alertas.getChildren().add(alerta);
         }
-        if (datos.alertas().isEmpty()) alertas.getChildren().add(etiqueta("Sin alertas de vacunación.", "muted"));
+        if (datos.alertas().isEmpty()) {
+            Label sinAlertas = etiqueta("No hay vacunas vencidas ni próximas a vencer.",
+                    "dashboard-empty");
+            sinAlertas.setId("inicio-sin-alertas");
+            alertas.getChildren().add(sinAlertas);
+        } else if (datos.alertas().size() > 5) {
+            alertas.getChildren().add(etiqueta("Se muestran 5 de " + datos.alertas().size()
+                    + " alertas.", "muted"));
+        }
         datos.servicios().stream().map(Opcion::valor).filter(Guarderia.class::isInstance)
                 .map(Guarderia.class::cast).findFirst().ifPresent(guarderia -> {
                     LocalDateTime ahora = LocalDateTime.now();
                     int ocupacion = new RegistroTurnos(datos.turnos().stream().map(Opcion::valor).toList())
                             .calcularOcupacionMaxima(guarderia, ahora, ahora.plusNanos(1));
                     alertas.getChildren().add(etiqueta("Guardería ahora: " + ocupacion
-                            + " de 10 lugares ocupados. Ingreso y salida dentro del mismo día.", "alert-info"));
+                            + " de 10 lugares ocupados.", "alert-info"));
                 });
-        return pagina("Inicio", "Organizá la atención y consultá la actividad de la veterinaria.", resumen,
-                fila(primario("Registrar cliente", "inicio-cliente", () -> new ClientesController(this).nuevoCliente()),
-                        boton("Agregar mascota", "inicio-mascota", () -> new ClientesController(this).nuevaMascota()),
-                        boton("Nuevo turno", "inicio-turno", () -> new TurnosController(this).nuevoTurno())),
-                tarjeta(fila(etiqueta("Próximos turnos", "section-title"),
-                        boton("Ver agenda", "ver-agenda", this::irTurnos)), agenda), alertas);
+        Button vacunaciones = boton("Revisar vacunaciones", "inicio-vacunaciones", this::irVacunaciones);
+        alertas.getChildren().add(vacunaciones);
+
+        GridPane actividad = new GridPane();
+        actividad.setHgap(16);
+        ColumnConstraints agendaColumna = new ColumnConstraints();
+        agendaColumna.setPercentWidth(66);
+        agendaColumna.setHgrow(Priority.ALWAYS);
+        ColumnConstraints alertasColumna = new ColumnConstraints();
+        alertasColumna.setPercentWidth(34);
+        alertasColumna.setHgrow(Priority.ALWAYS);
+        actividad.getColumnConstraints().addAll(agendaColumna, alertasColumna);
+
+        VBox tarjetaAgenda = tarjeta(
+                fila(etiqueta("Próximos turnos", "section-title"),
+                        boton("Ver agenda", "ver-agenda", this::irTurnos)),
+                etiqueta("Próximas atenciones no canceladas, ordenadas por horario.",
+                        "dashboard-section-detail"),
+                agenda);
+        tarjetaAgenda.getStyleClass().add("dashboard-schedule");
+        GridPane.setHgrow(tarjetaAgenda, Priority.ALWAYS);
+        GridPane.setValignment(tarjetaAgenda, javafx.geometry.VPos.TOP);
+        actividad.add(tarjetaAgenda, 0, 0);
+        GridPane.setHgrow(alertas, Priority.ALWAYS);
+        GridPane.setValignment(alertas, javafx.geometry.VPos.TOP);
+        actividad.add(alertas, 1, 0);
+        actividad.widthProperty().addListener((observable, anterior, ancho) -> {
+            if (ancho.doubleValue() < 820) {
+                GridPane.setConstraints(alertas, 0, 1, 2, 1);
+            } else {
+                GridPane.setConstraints(alertas, 1, 0);
+            }
+        });
+
+        return pagina("Inicio", "Resumen operativo de la clínica para hoy, "
+                        + hoy.format(FECHA) + ".", resumen, acciones, actividad);
     }
 
-    private Node catalogos() {
+    private Button accionInicio(String titulo, String detalle, String id, Runnable accion) {
+        Button boton = boton("", id, accion);
+        boton.setGraphic(new VBox(4, etiqueta(titulo, "dashboard-action-title"),
+                etiqueta(detalle, "dashboard-action-detail")));
+        boton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        boton.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        boton.setPrefWidth(300);
+        boton.setMinHeight(60);
+        boton.setPrefHeight(60);
+        boton.setMaxWidth(Double.MAX_VALUE);
+        boton.getStyleClass().add("dashboard-action");
+        return boton;
+    }
+
+    private void mostrarEstadoInicio(String mensaje, boolean permitirReintento) {
+        VBox contenidoInicio = new VBox(18, etiqueta("Inicio", "page-title"),
+                etiqueta("Resumen operativo de la clínica.", "muted"),
+                tarjeta(etiqueta(mensaje, permitirReintento ? "error-message" : "muted")));
+        contenidoInicio.getStyleClass().add("page");
+        if (permitirReintento) {
+            ((VBox) contenidoInicio.getChildren().get(2)).getChildren()
+                    .add(primario("Intentar de nuevo", "reintentar-inicio",
+                            () -> recargar("Información actualizada.")));
+        }
+        contenido.getChildren().setAll(desplazable(contenidoInicio));
+    }
+
+    private Node configuracion() {
         TableView<Opcion<Veterinario>> veterinarios = tabla("catalogo-veterinarios");
-        veterinarios.getColumns().add(columna("Profesional", Opcion::descripcion));
-        veterinarios.getColumns().add(columna("Especialidades informativas", o ->
-                o.valor().getEspecialidades().stream().map(Enum::toString).sorted()
-                        .collect(java.util.stream.Collectors.joining(", "))));
-        veterinarios.getItems().setAll(datos.veterinarios());
-        veterinarios.setPrefHeight(200);
+        veterinarios.getColumns().add(columna("Veterinario", o ->
+                o.valor().getNombre() + " " + o.valor().getApellido()));
+        veterinarios.getColumns().add(columna("Matrícula",
+                o -> o.valor().getMatricula()));
+        veterinarios.getColumns().add(columna("Especialidades", o -> {
+            java.util.Set<Especialidad> especialidades = o.valor().getEspecialidades();
+            return especialidades.isEmpty() ? "Sin especialidades registradas"
+                    : especialidades.stream().map(Enum::toString).sorted()
+                            .collect(java.util.stream.Collectors.joining(", "));
+        }));
+        javafx.collections.transformation.FilteredList<Opcion<Veterinario>> veterinariosFiltrados =
+                new javafx.collections.transformation.FilteredList<>(
+                        javafx.collections.FXCollections.observableArrayList(datos.veterinarios()));
+        mostrarFiltrados(veterinarios, veterinariosFiltrados);
+        TextField buscarVeterinario = texto("buscar-veterinarios", "");
+        buscarVeterinario.setPromptText("Nombre, matrícula o especialidad…");
+        Runnable filtrarVeterinarios = () -> {
+            String consulta = normalizar(buscarVeterinario.getText());
+            veterinariosFiltrados.setPredicate(opcion -> normalizar(
+                    opcion.valor().getNombre() + " " + opcion.valor().getApellido() + " "
+                            + opcion.valor().getMatricula() + " "
+                            + opcion.valor().getEspecialidades()).contains(consulta));
+            veterinarios.setPlaceholder(etiqueta(datos.veterinarios().isEmpty()
+                            ? "Todavía no hay veterinarios registrados."
+                            : "No hay veterinarios que coincidan con la búsqueda.",
+                    "catalog-empty"));
+        };
+        buscarVeterinario.textProperty().addListener((o, anterior, nuevo) ->
+                filtrarVeterinarios.run());
+        filtrarVeterinarios.run();
+        veterinarios.setPrefHeight(230);
+
         TableView<Opcion<Servicio>> servicios = tabla("catalogo-servicios");
-        servicios.getColumns().add(columna("Servicio", Opcion::descripcion));
-        servicios.getColumns().add(columna("Duración", o -> o.valor() instanceof Guarderia
-                ? "Personalizada por estadía" : o.valor().getDuracionMinutos() + " min"));
+        servicios.getColumns().add(columna("Servicio", o -> o.valor().getNombre()));
+        servicios.getColumns().add(columna("Duración base", o ->
+                o.valor().getDuracionMinutos() + " min"));
         servicios.getColumns().add(columna("Precio vigente", o -> dinero(o.valor().calcularImporte())));
-        servicios.getColumns().add(columna("Requiere veterinario", o -> o.valor().requiereVeterinario() ? "Sí" : "No"));
-        servicios.getItems().setAll(datos.servicios());
-        servicios.setPrefHeight(240);
+        servicios.getColumns().add(columna("Requiere veterinario",
+                o -> o.valor().requiereVeterinario() ? "Sí" : "No"));
+        javafx.collections.transformation.FilteredList<Opcion<Servicio>> serviciosFiltrados =
+                new javafx.collections.transformation.FilteredList<>(
+                        javafx.collections.FXCollections.observableArrayList(datos.servicios()));
+        mostrarFiltrados(servicios, serviciosFiltrados);
+        TextField buscarServicio = texto("buscar-servicios", "");
+        buscarServicio.setPromptText("Buscar servicio…");
+        Runnable filtrarServicios = () -> {
+            String consulta = normalizar(buscarServicio.getText());
+            serviciosFiltrados.setPredicate(opcion ->
+                    normalizar(opcion.valor().getNombre()).contains(consulta));
+            servicios.setPlaceholder(etiqueta(datos.servicios().isEmpty()
+                            ? "Todavía no hay servicios registrados."
+                            : "No hay servicios que coincidan con la búsqueda.",
+                    "catalog-empty"));
+        };
+        buscarServicio.textProperty().addListener((o, anterior, nuevo) ->
+                filtrarServicios.run());
+        filtrarServicios.run();
+        servicios.setPrefHeight(250);
+
         TableView<Opcion<Vacuna>> vacunas = tabla("catalogo-vacunas");
         vacunas.getColumns().add(columna("Vacuna", o -> o.valor().getNombreComercial()));
         vacunas.getColumns().add(columna("Enfermedad que previene", o -> o.valor().getEnfermedadQuePreviene()));
         vacunas.getColumns().add(columna("Periodicidad", o -> o.valor().getPeriodicidadMeses() + " meses"));
-        vacunas.getItems().setAll(datos.vacunas());
-        vacunas.setPrefHeight(200);
-        return pagina("Catálogos", "Consultá los profesionales, servicios y vacunas disponibles.",
-                tarjeta(etiqueta("Veterinarios", "section-title"), veterinarios),
-                tarjeta(etiqueta("Servicios", "section-title"), servicios,
-                        etiqueta("Cada turno conserva el precio y la duración utilizados al reservar.", "muted")),
-                tarjeta(etiqueta("Vacunas", "section-title"), vacunas));
+        javafx.collections.transformation.FilteredList<Opcion<Vacuna>> vacunasFiltradas =
+                new javafx.collections.transformation.FilteredList<>(
+                        javafx.collections.FXCollections.observableArrayList(datos.vacunas()));
+        mostrarFiltrados(vacunas, vacunasFiltradas);
+        TextField buscarVacuna = texto("buscar-vacunas", "");
+        buscarVacuna.setPromptText("Nombre o enfermedad…");
+        Runnable filtrarVacunas = () -> {
+            String consulta = normalizar(buscarVacuna.getText());
+            vacunasFiltradas.setPredicate(opcion -> normalizar(
+                    opcion.valor().getNombreComercial() + " "
+                            + opcion.valor().getEnfermedadQuePreviene()).contains(consulta));
+            vacunas.setPlaceholder(etiqueta(datos.vacunas().isEmpty()
+                            ? "Todavía no hay vacunas registradas."
+                            : "No hay vacunas que coincidan con la búsqueda.",
+                    "catalog-empty"));
+        };
+        buscarVacuna.textProperty().addListener((o, anterior, nuevo) ->
+                filtrarVacunas.run());
+        filtrarVacunas.run();
+        vacunas.setPrefHeight(230);
+
+        TilePane indicadores = new TilePane();
+        indicadores.setId("configuracion-resumen");
+        indicadores.setPrefColumns(3);
+        indicadores.setPrefTileWidth(220);
+        indicadores.setPrefTileHeight(100);
+        indicadores.setHgap(12);
+        indicadores.setVgap(12);
+        indicadores.getStyleClass().add("dashboard-metrics");
+        VBox indicadorVeterinarios = indicador("Veterinarios",
+                Integer.toString(datos.veterinarios().size()), "Profesionales registrados");
+        ((Label) indicadorVeterinarios.getChildren().get(1))
+                .setId("configuracion-cantidad-veterinarios");
+        VBox indicadorServicios = indicador("Servicios",
+                Integer.toString(datos.servicios().size()), "Servicios disponibles");
+        ((Label) indicadorServicios.getChildren().get(1))
+                .setId("configuracion-cantidad-servicios");
+        VBox indicadorVacunas = indicador("Vacunas",
+                Integer.toString(datos.vacunas().size()), "Vacunas en el catálogo");
+        ((Label) indicadorVacunas.getChildren().get(1))
+                .setId("configuracion-cantidad-vacunas");
+        indicadores.getChildren().setAll(
+                indicadorVeterinarios, indicadorServicios, indicadorVacunas);
+
+        return pagina("Configuración",
+                "Consulta de profesionales y catálogos utilizados por la clínica.",
+                indicadores,
+                tarjeta(encabezadoCatalogo("Veterinarios", buscarVeterinario),
+                        veterinarios),
+                tarjeta(encabezadoCatalogo("Servicios", buscarServicio),
+                        servicios,
+                        etiqueta("Se muestran los valores base del catálogo. La duración de Guardería "
+                                + "se define para cada estadía al crear un turno.", "muted")),
+                tarjeta(encabezadoCatalogo("Vacunas", buscarVacuna),
+                        vacunas),
+                etiqueta("Esta sección es de consulta; no permite modificar los catálogos.",
+                        "muted"));
+    }
+
+    private HBox encabezadoCatalogo(String titulo, TextField buscar) {
+        Region espacio = new Region();
+        HBox encabezado = fila(etiqueta(titulo, "section-title"), espacio, buscar);
+        HBox.setHgrow(espacio, Priority.ALWAYS);
+        HBox.setHgrow(buscar, Priority.ALWAYS);
+        buscar.setMaxWidth(360);
+        return encabezado;
     }
 
     public void cerrar() {

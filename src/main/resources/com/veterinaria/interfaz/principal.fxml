@@ -5,18 +5,19 @@
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.veterinaria.interfaz.PrincipalController" fx:id="raiz">
     <left>
-        <VBox prefWidth="225" minWidth="225" spacing="8" styleClass="sidebar">
-            <padding><Insets top="32" right="18" bottom="24" left="18"/></padding>
+        <VBox prefWidth="256" minWidth="256" spacing="6" styleClass="sidebar">
+            <padding><Insets top="24" right="20" bottom="20" left="20"/></padding>
             <Label text="VETMANAGER" styleClass="brand"/>
             <Label text="Gestión veterinaria" styleClass="sidebar-caption"/>
-            <Region prefHeight="28"/>
+            <Region prefHeight="20"/>
             <ToggleButton fx:id="navInicio" id="nav-inicio" text="Inicio" onAction="#irInicio" styleClass="nav-button" maxWidth="Infinity"/>
             <ToggleButton fx:id="navClientes" id="nav-clientes" text="Clientes y mascotas" onAction="#irClientes" styleClass="nav-button" maxWidth="Infinity"/>
             <ToggleButton fx:id="navTurnos" id="nav-turnos" text="Turnos" onAction="#irTurnos" styleClass="nav-button" maxWidth="Infinity"/>
-            <ToggleButton fx:id="navHistorial" id="nav-historial" text="Historial y vacunas" onAction="#irHistorial" styleClass="nav-button" maxWidth="Infinity"/>
+            <ToggleButton fx:id="navHistorial" id="nav-historial" text="Historial médico" onAction="#irHistorial" styleClass="nav-button" maxWidth="Infinity"/>
+            <ToggleButton fx:id="navVacunaciones" id="nav-vacunaciones" text="Vacunaciones" onAction="#irVacunaciones" styleClass="nav-button" maxWidth="Infinity"/>
             <Region prefHeight="12"/>
             <Separator/>
-            <ToggleButton fx:id="navCatalogos" id="nav-catalogos" text="Catálogos" onAction="#irCatalogos" styleClass="nav-button" maxWidth="Infinity"/>
+            <ToggleButton fx:id="navCatalogos" id="nav-catalogos" text="Configuración" onAction="#irCatalogos" styleClass="nav-button" maxWidth="Infinity"/>
             <Region VBox.vgrow="ALWAYS"/>
             <Label text="Clientes · Atención · Seguimiento" wrapText="true" styleClass="sidebar-caption"/>
         </VBox>
@@ -31,13 +32,11 @@
                 <Button text="Actualizar" id="actualizar" onAction="#actualizar"/>
             </HBox>
             <StackPane fx:id="contenido" VBox.vgrow="ALWAYS"/>
+            <HBox spacing="12" alignment="CENTER_LEFT" styleClass="statusbar">
+                <padding><Insets top="9" right="24" bottom="9" left="24"/></padding>
+                <ProgressIndicator fx:id="progreso" prefWidth="18" prefHeight="18"/>
+                <Label fx:id="estado" id="estado-aplicacion" text="Iniciando…"/>
+            </HBox>
         </VBox>
     </center>
-    <bottom>
-        <HBox spacing="12" alignment="CENTER_LEFT" styleClass="statusbar">
-            <padding><Insets top="9" right="24" bottom="9" left="24"/></padding>
-            <ProgressIndicator fx:id="progreso" prefWidth="18" prefHeight="18"/>
-            <Label fx:id="estado" id="estado-aplicacion" text="Iniciando…"/>
-        </HBox>
-    </bottom>
 </BorderPane>

@@ -2,94 +2,103 @@ package com.veterinaria.interfaz;
 
 import com.veterinaria.aplicacion.Opcion;
 import com.veterinaria.modelo.*;
-import java.time.*;
-import java.util.*;
-import java.util.stream.IntStream;
-import javafx.collections.FXCollections;
-import javafx.collections.transformation.FilteredList;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.Period;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import javafx.scene.Node;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import static com.veterinaria.interfaz.Componentes.*;
 
 public final class HistorialController {
     private final PrincipalController principal;
-    private final boolean abrirVacunas;
-    private final Map<Long, Opcion<Turno>> origenes = new HashMap<>();
 
-    public HistorialController(PrincipalController principal, boolean abrirVacunas) {
+    public HistorialController(PrincipalController principal) {
         this.principal = principal;
-        this.abrirVacunas = abrirVacunas;
-        for (Opcion<Turno> turno : principal.datos().turnos()) {
-            for (DetalleTurno detalle : turno.valor().getDetalles()) {
-                detalle.getAplicacionVacuna().ifPresent(a -> origenes.put(principal.contexto().id(a), turno));
-            }
-        }
     }
 
     public Node vista() {
-        ComboBox<FichaMascota> selector = combo("historial-mascota", principal.datos().mascotas());
+        ComboBox<FichaMascota> selector = combo(
+                "historial-mascota", principal.datos().mascotas());
         HBox.setHgrow(selector, Priority.ALWAYS);
-        Label ficha = etiqueta("", "section-title");
-        ficha.setId("historial-ficha");
-        Label inactiva = etiqueta("Mascota inactiva: sus antecedentes se conservan para consulta.", "alert-info");
+
+        VBox identificacion = tarjeta();
+        identificacion.setId("historial-ficha");
         VBox cronologia = new VBox(14);
         cronologia.setId("historial-eventos");
-        TableView<AplicacionVacuna> tabla = tabla("tabla-vacunaciones");
-        tabla.getColumns().add(columna("Vacuna", a -> a.getVacuna().getNombreComercial()));
-        tabla.getColumns().add(columna("Aplicación", a -> a.getFechaAplicacion().format(FECHA)));
-        tabla.getColumns().add(columna("Próxima dosis", a -> a.getFechaProximaDosis().format(FECHA)));
-        tabla.getColumns().add(columna("Veterinario", a -> a.getVeterinario().getNombre() + " " + a.getVeterinario().getApellido()));
-        tabla.getColumns().add(columna("Origen", this::origen));
-        tabla.getColumns().add(columna("Estado", this::estado));
-        FilteredList<AplicacionVacuna> filtradas = new FilteredList<>(
-                FXCollections.observableArrayList(principal.datos().aplicaciones().stream()
-                        .sorted(Comparator.comparing(AplicacionVacuna::getFechaAplicacion).reversed()).toList()));
-        mostrarFiltrados(tabla, filtradas);
-        ComboBox<String> filtro = combo("filtro-vacunas", List.of("Todos los estados", "Al día", "Próxima", "Vencida", "Antecedente"));
-        filtro.setValue("Todos los estados");
-        Spinner<Integer> dias = new Spinner<>(1, 3650, principal.diasAlerta());
-        dias.setId("dias-alerta-vacunas");
-        dias.setPrefWidth(100);
-        Button registrar = primario("Registrar vacunación", "registrar-vacunacion", () -> registrarVacunacion(null));
+        cronologia.getStyleClass().add("medical-timeline");
+
         Runnable actualizar = () -> {
-            FichaMascota seleccion = selector.getValue();
-            boolean activa = seleccion != null && seleccion.mascota().estaActiva();
-            registrar.setDisable(!activa);
-            inactiva.setVisible(seleccion != null && !activa);
-            inactiva.setManaged(inactiva.isVisible());
+            FichaMascota ficha = selector.getValue();
+            identificacion.getChildren().clear();
             cronologia.getChildren().clear();
-            if (seleccion == null) {
-                ficha.setText("Todavía no hay mascotas registradas.");
-                cronologia.getChildren().add(etiqueta("Registrá un cliente y su mascota para comenzar.", "muted"));
-            } else {
-                principal.recordarFicha(seleccion.mascota().getNumeroFicha());
-                ficha.setText(seleccion.toString());
-                cronologia.getChildren().addAll(entradas(seleccion));
+            if (ficha == null) {
+                identificacion.getChildren().add(etiqueta(
+                        "Todavía no hay mascotas registradas.", "client-empty-title"));
+                cronologia.getChildren().add(etiqueta(
+                        "Registrá un cliente y su mascota para consultar sus antecedentes.",
+                        "muted"));
+                return;
             }
-            filtradas.setPredicate(a -> seleccion != null
-                    && a.getMascota().getNumeroFicha().equals(seleccion.mascota().getNumeroFicha())
-                    && (filtro.getValue().equals("Todos los estados") || estado(a).equals(filtro.getValue())));
+
+            principal.recordarFicha(ficha.mascota().getNumeroFicha());
+            identificacion.getChildren().addAll(identificacion(ficha));
+            if (!ficha.mascota().estaActiva()) {
+                identificacion.getChildren().add(etiqueta(
+                        "Mascota inactiva: sus antecedentes se conservan para consulta.",
+                        "alert-info"));
+            }
+            List<Node> eventos = entradas(ficha);
+            if (eventos.isEmpty()) {
+                cronologia.getChildren().add(tarjeta(etiqueta(
+                        "Sin atenciones ni vacunas registradas para esta mascota.",
+                        "dashboard-empty")));
+            } else {
+                cronologia.getChildren().addAll(eventos);
+            }
         };
-        selector.valueProperty().addListener((o, a, b) -> actualizar.run());
-        filtro.valueProperty().addListener((o, a, b) -> actualizar.run());
-        Tab historial = new Tab("Historial de atenciones", cronologia);
-        Tab vacunas = new Tab("Vacunaciones", tarjeta(
-                fila(registrar, filtro),
-                fila(etiqueta("Anticipación de alertas (días)", "muted"), dias,
-                        boton("Aplicar", "aplicar-dias-alerta", () -> principal.cambiarDiasAlerta(dias.getValue()))),
-                tabla, etiqueta("Las dosis anteriores se muestran como antecedentes. La próxima dosis se calcula con la periodicidad de la vacuna.", "muted")));
-        TabPane pestanas = new TabPane(historial, vacunas);
-        pestanas.setId("historial-pestanas");
-        pestanas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        pestanas.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> principal.recordarPestanaVacunas(b == vacunas));
-        if (abrirVacunas) pestanas.getSelectionModel().select(vacunas);
+        selector.valueProperty().addListener((o, anterior, nuevo) -> actualizar.run());
         selector.getSelectionModel().select(selector.getItems().stream()
-                .filter(f -> f.mascota().getNumeroFicha().equals(principal.fichaElegida())).findFirst()
-                .orElse(selector.getItems().isEmpty() ? null : selector.getItems().get(0)));
+                .filter(f -> f.mascota().getNumeroFicha().equals(principal.fichaElegida()))
+                .findFirst().orElse(selector.getItems().isEmpty() ? null : selector.getItems().get(0)));
         actualizar.run();
-        return pagina("Historial y vacunaciones", "Consultá atenciones realizadas y aplicaciones de vacunas por mascota.",
-                tarjeta(fila(etiqueta("Paciente", "field-label"), selector), ficha, inactiva), pestanas);
+
+        return pagina("Historial médico",
+                "Registro cronológico de atenciones, diagnósticos y vacunas de cada mascota.",
+                tarjeta(fila(etiqueta("Mascota", "field-label"), selector)),
+                identificacion,
+                tarjeta(fila(etiqueta("Registro cronológico de atenciones", "section-title"),
+                                new javafx.scene.layout.Region()),
+                        etiqueta("Ordenado del más reciente al más antiguo.", "muted"),
+                        cronologia));
+    }
+
+    private List<Node> identificacion(FichaMascota ficha) {
+        Mascota mascota = ficha.mascota();
+        Cliente propietario = mascota.getCliente();
+        VBox paciente = new VBox(5,
+                etiqueta(mascota.getNombre(), "medical-pet-name"),
+                etiqueta(mascota.getEspecie() + " · "
+                        + mascota.getRaza().orElse("Sin raza especificada")
+                        + " · " + edad(mascota.getFechaNacimiento()), "muted"),
+                etiqueta("Ficha " + mascota.getNumeroFicha()
+                        + (mascota.estaActiva() ? " · Activa" : " · Inactiva"),
+                        mascota.estaActiva() ? "client-status-active" : "client-status-inactive"));
+        VBox datosPropietario = new VBox(5,
+                etiqueta("Propietario", "field-label"),
+                etiqueta(propietario.getNombre() + " " + propietario.getApellido(),
+                        "medical-owner-name"),
+                etiqueta(propietario.getTelefono().orElse("Sin teléfono registrado"), "muted"),
+                etiqueta(propietario.getEmail().orElse("Sin correo registrado"), "muted"));
+        HBox fila = new HBox(30, paciente, datosPropietario);
+        fila.getStyleClass().add("medical-patient-card");
+        return List.of(fila);
     }
 
     private List<Node> entradas(FichaMascota ficha) {
@@ -97,139 +106,75 @@ public final class HistorialController {
         String numeroFicha = ficha.mascota().getNumeroFicha();
         for (Opcion<Turno> opcion : principal.datos().turnos()) {
             Turno turno = opcion.valor();
-            if (turno.getEstado() != EstadoTurno.ATENDIDO || !turno.getMascota().getNumeroFicha().equals(numeroFicha)) continue;
+            if (turno.getEstado() != EstadoTurno.ATENDIDO
+                    || !turno.getMascota().getNumeroFicha().equals(numeroFicha)) {
+                continue;
+            }
             for (DetalleTurno detalle : turno.getDetalles()) {
-                if (detalle.getServicio() instanceof Vacunacion && detalle.getAplicacionVacuna().isPresent()) continue;
-                VBox cuerpo = tarjeta(etiqueta(detalle.getServicio().getNombre(), "section-title"),
-                        etiqueta(turno.calcularInicioDetalle(detalle).format(FECHA_HORA) + " · Turno #" + opcion.id(), "muted"),
-                        etiqueta(detalle.getServicio().requiereVeterinario() ? "Profesional: " + TurnosController.veterinario(turno)
-                                : "Servicio no veterinario", "muted"));
-                detalle.getDiagnostico().ifPresent(d -> cuerpo.getChildren().add(etiqueta("Diagnóstico: " + d, "alert-info")));
-                detalle.getTratamiento().ifPresent(t -> cuerpo.getChildren().add(etiqueta("Tratamiento: " + t, "muted")));
-                detalle.getObservaciones().ifPresent(o -> cuerpo.getChildren().add(etiqueta("Observaciones: " + o, "muted")));
-                entradas.add(new Entrada(turno.calcularInicioDetalle(detalle), cuerpo));
+                if (detalle.getServicio() instanceof Vacunacion
+                        && detalle.getAplicacionVacuna().isPresent()) {
+                    continue;
+                }
+                LocalDateTime fecha = turno.calcularInicioDetalle(detalle);
+                VBox contenido = new VBox(8,
+                        fila(etiqueta(fecha.format(FECHA_HORA), "medical-event-date"),
+                                etiqueta(detalle.getServicio().getNombre(), "medical-event-service")),
+                        etiqueta("Atendido por: " + (detalle.getServicio().requiereVeterinario()
+                                ? TurnosController.veterinario(turno) : "Servicio no veterinario"),
+                                "muted"));
+                detalle.getDiagnostico().ifPresent(d -> contenido.getChildren().add(
+                        etiqueta("Diagnóstico: " + d, "alert-info")));
+                detalle.getTratamiento().ifPresent(t -> contenido.getChildren().add(
+                        etiqueta("Tratamiento: " + t, "muted")));
+                detalle.getObservaciones().ifPresent(o -> contenido.getChildren().add(
+                        etiqueta("Observaciones: " + o, "muted")));
+                contenido.getChildren().add(etiqueta("Turno #" + opcion.id(), "medical-event-footer"));
+                contenido.getStyleClass().add("medical-event-card");
+                entradas.add(new Entrada(fecha, contenido));
             }
         }
         for (AplicacionVacuna aplicacion : principal.datos().aplicaciones()) {
             if (!aplicacion.getMascota().getNumeroFicha().equals(numeroFicha)) continue;
-            VBox cuerpo = tarjeta(etiqueta("Vacunación · " + aplicacion.getVacuna().getNombreComercial(), "section-title"),
-                    etiqueta(aplicacion.getFechaAplicacion().format(FECHA) + " · " + origen(aplicacion), "muted"),
-                    etiqueta("Profesional: " + aplicacion.getVeterinario().getNombre() + " " + aplicacion.getVeterinario().getApellido(), "muted"),
-                    etiqueta("Próxima dosis: " + aplicacion.getFechaProximaDosis().format(FECHA), "alert-info"));
-            entradas.add(new Entrada(aplicacion.getFechaAplicacion().atStartOfDay(), cuerpo));
+            Opcion<Turno> turnoOrigen = origen(aplicacion);
+            String referenciaOrigen = turnoOrigen == null
+                    ? "Registro directo" : "Turno #" + turnoOrigen.id();
+            VBox contenido = new VBox(8,
+                    fila(etiqueta(aplicacion.getFechaAplicacion().format(FECHA),
+                                    "medical-event-date"),
+                            etiqueta("Vacunación · "
+                                    + aplicacion.getVacuna().getNombreComercial(),
+                                    "medical-event-vaccine")),
+                    etiqueta("Profesional: " + aplicacion.getVeterinario().getNombre()
+                            + " " + aplicacion.getVeterinario().getApellido(), "muted"),
+                    etiqueta("Próxima dosis: "
+                            + aplicacion.getFechaProximaDosis().format(FECHA), "alert-info"),
+                    etiqueta(referenciaOrigen, "medical-event-footer"));
+            contenido.getStyleClass().add("medical-event-card");
+            entradas.add(new Entrada(
+                    aplicacion.getFechaAplicacion().atStartOfDay(), contenido));
         }
-        if (entradas.isEmpty()) return List.of(tarjeta(etiqueta("Sin atenciones ni vacunas registradas para esta mascota.", "muted")));
-        return entradas.stream().sorted(Comparator.comparing(Entrada::fecha).reversed()).map(Entrada::contenido).toList();
+        return entradas.stream()
+                .sorted(Comparator.comparing(Entrada::fecha).reversed())
+                .map(Entrada::contenido)
+                .toList();
     }
 
-    public void registrarVacunacion(Opcion<Turno> preseleccionado) {
-        List<FichaMascota> activas = principal.datos().mascotas().stream().filter(f -> f.mascota().estaActiva()).toList();
-        if (activas.isEmpty()) {
-            principal.avisar("Se necesita una mascota activa para registrar una vacunación.");
-            return;
+    private Opcion<Turno> origen(AplicacionVacuna aplicacion) {
+        Long aplicacionId = principal.contexto().id(aplicacion);
+        for (Opcion<Turno> opcion : principal.datos().turnos()) {
+            boolean vinculada = opcion.valor().getDetalles().stream()
+                    .flatMap(detalle -> detalle.getAplicacionVacuna().stream())
+                    .anyMatch(registro -> principal.contexto().id(registro).equals(aplicacionId));
+            if (vinculada) return opcion;
         }
-        Formulario formulario = new Formulario(principal, "Registrar vacunación",
-                "Elegí una vacuna del catálogo y el origen de la aplicación. La próxima dosis se calcula automáticamente.");
-        ComboBox<FichaMascota> mascota = combo("vacunacion-mascota", activas);
-        mascota.getSelectionModel().select(activas.stream()
-                .filter(f -> f.mascota().getNumeroFicha().equals(principal.fichaElegida())).findFirst().orElse(activas.get(0)));
-        Opcion<Turno> directo = new Opcion<>(null, "Registro directo (sin turno)", null);
-        List<Opcion<Turno>> disponibles = new ArrayList<>();
-        disponibles.add(directo);
-        principal.datos().turnos().stream().filter(o -> o.valor().getEstado() == EstadoTurno.CONFIRMADO
-                && o.valor().getMascota().estaActiva()
-                && o.valor().getDetalles().stream().anyMatch(d -> d.getServicio() instanceof Vacunacion && d.getAplicacionVacuna().isEmpty()))
-                .forEach(o -> disponibles.add(new Opcion<>(o.id(), "Turno #" + o.id() + " · "
-                        + o.valor().getFechaHoraInicio().format(FECHA_HORA) + " · " + o.valor().getMascota().getNombre(), o.valor())));
-        ComboBox<Opcion<Turno>> origen = combo("vacunacion-origen", disponibles);
-        ComboBox<TurnosController.DetalleOpcion> detalle = combo("vacunacion-detalle", List.of());
-        ComboBox<Opcion<Veterinario>> veterinario = combo("vacunacion-veterinario", principal.datos().veterinarios());
-        ComboBox<Opcion<Vacuna>> vacuna = combo("vacunacion-vacuna", principal.datos().vacunas());
-        DatePicker fecha = new DatePicker(LocalDate.now());
-        fecha.setId("vacunacion-fecha");
-        fecha.setDayCellFactory(control -> new DateCell() {
-            @Override public void updateItem(LocalDate dia, boolean vacio) {
-                super.updateItem(dia, vacio);
-                setDisable(vacio || dia.isAfter(LocalDate.now()));
-            }
-        });
-        Label proximaDosis = etiqueta("Seleccioná una vacuna para calcular la próxima dosis.", "alert-info");
-        proximaDosis.setId("vacunacion-proxima-dosis");
-        Runnable calcular = () -> {
-            try {
-                if (vacuna.getValue() == null) {
-                    proximaDosis.setText("Seleccioná una vacuna para calcular la próxima dosis.");
-                } else {
-                    proximaDosis.setText("Próxima dosis: " + leerFecha(fecha)
-                            .plusMonths(vacuna.getValue().valor().getPeriodicidadMeses()).format(FECHA));
-                }
-            } catch (RuntimeException e) { proximaDosis.setText("Indicá una fecha válida para calcular la próxima dosis."); }
-        };
-        fecha.valueProperty().addListener((o, a, b) -> calcular.run());
-        fecha.getEditor().textProperty().addListener((o, a, b) -> calcular.run());
-        vacuna.valueProperty().addListener((o, a, b) -> calcular.run());
-        origen.valueProperty().addListener((o, a, b) -> {
-            boolean conTurno = b != null && b.id() != null;
-            mascota.setDisable(conTurno);
-            veterinario.setDisable(conTurno);
-            detalle.setDisable(!conTurno);
-            detalle.getItems().clear();
-            if (conTurno) {
-                Turno turno = b.valor();
-                mascota.setValue(activas.stream().filter(f -> f.mascota().getNumeroFicha()
-                        .equals(turno.getMascota().getNumeroFicha())).findFirst().orElseThrow());
-                Long profesional = principal.contexto().id(turno.getVeterinario().orElseThrow());
-                veterinario.setValue(principal.datos().veterinarios().stream().filter(v -> v.id().equals(profesional)).findFirst().orElseThrow());
-                IntStream.range(0, turno.getDetalles().size())
-                        .filter(i -> turno.getDetalles().get(i).getServicio() instanceof Vacunacion
-                                && turno.getDetalles().get(i).getAplicacionVacuna().isEmpty())
-                        .forEach(i -> detalle.getItems().add(new TurnosController.DetalleOpcion(i,
-                                turno.getDetalles().get(i).getServicio().getNombre())));
-                detalle.getSelectionModel().selectFirst();
-            }
-        });
-        formulario.campo("Origen *", origen);
-        formulario.campo("Mascota activa *", mascota);
-        formulario.campo("Detalle del turno", detalle);
-        formulario.campo("Veterinario *", veterinario);
-        formulario.campo("Vacuna *", vacuna);
-        formulario.campo("Fecha de aplicación *", fecha);
-        formulario.bloque(proximaDosis);
-        origen.setValue(preseleccionado == null ? directo : disponibles.stream()
-                .filter(o -> preseleccionado.id().equals(o.id())).findFirst().orElse(directo));
-        formulario.alGuardar(() -> {
-            Opcion<Turno> fuente = requerido(origen, "el origen");
-            FichaMascota paciente = requerido(mascota, "la mascota");
-            Long vacunaId = requerido(vacuna, "la vacuna").id();
-            LocalDate dia = leerFecha(fecha);
-            if (fuente.id() == null) {
-                Long veterinarioId = requerido(veterinario, "el veterinario responsable").id();
-                formulario.ejecutar(principal, () -> principal.contexto().vacunaciones().registrarSinTurno(
-                        paciente.clienteId(), paciente.mascota().getNumeroFicha(), vacunaId, veterinarioId, dia), "Vacunación registrada.");
-            } else {
-                int indice = requerido(detalle, "el detalle de vacunación").indice();
-                formulario.ejecutar(principal, () -> principal.contexto().vacunaciones().registrarConTurno(
-                        fuente.id(), indice, vacunaId, dia), "Vacunación vinculada al turno.");
-            }
-        });
-        formulario.mostrar();
+        return null;
     }
 
-    private String origen(AplicacionVacuna aplicacion) {
-        Opcion<Turno> turno = origenes.get(principal.contexto().id(aplicacion));
-        return turno == null ? "Registro directo" : "Turno #" + turno.id();
-    }
-
-    private String estado(AplicacionVacuna aplicacion) {
-        Long vacunaId = principal.contexto().id(aplicacion.getVacuna());
-        boolean anterior = principal.datos().aplicaciones().stream().anyMatch(otra ->
-                otra.getMascota().getNumeroFicha().equals(aplicacion.getMascota().getNumeroFicha())
-                && principal.contexto().id(otra.getVacuna()).equals(vacunaId)
-                && otra.getFechaAplicacion().isAfter(aplicacion.getFechaAplicacion()));
-        if (anterior) return "Antecedente";
-        LocalDate hoy = LocalDate.now();
-        if (!hoy.isBefore(aplicacion.getFechaProximaDosis())) return "Vencida";
-        return aplicacion.estaProximaAVencer(hoy, principal.diasAlerta()) ? "Próxima" : "Al día";
+    private static String edad(LocalDate nacimiento) {
+        Period periodo = Period.between(nacimiento, LocalDate.now());
+        if (periodo.getYears() > 0) return periodo.getYears() + " años";
+        if (periodo.getMonths() > 0) return periodo.getMonths() + " meses";
+        return "Menos de un mes";
     }
 
     private record Entrada(LocalDateTime fecha, Node contenido) { }

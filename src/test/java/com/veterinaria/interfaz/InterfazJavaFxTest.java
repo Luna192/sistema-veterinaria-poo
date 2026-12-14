@@ -64,6 +64,261 @@ class InterfazJavaFxTest {
         });
     }
 
+    @Test void inicioMuestraEstadosVaciosYAccesosFuncionales() throws Exception {
+        List<List<Double>> tamanosAcciones = fx(() -> {
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            return List.of("inicio-cliente", "inicio-mascota", "inicio-turno").stream()
+                    .map(id -> {
+                        Button boton = control(id, Button.class);
+                        return List.of(boton.getWidth(), boton.getHeight());
+                    }).toList();
+        });
+        assertTrue(tamanosAcciones.stream().allMatch(t -> Math.abs(t.get(0) - 300) < 1),
+                "Las acciones deben conservar el mismo ancho.");
+        assertTrue(tamanosAcciones.stream().allMatch(t -> t.get(1) >= 58 && t.get(1) <= 61),
+                "Las acciones deben tener una altura compacta y uniforme.");
+
+        List<String> indicadores = fx(() -> control("inicio-resumen", Parent.class)
+                .lookupAll(".stat-value").stream()
+                .map(n -> ((Label) n).getText()).toList());
+        assertEquals(List.of("0", "0", "0", "0"), indicadores);
+        assertTrue(fx(() -> tabla("agenda-inicio").getItems().isEmpty()));
+        assertEquals("No hay vacunas vencidas ni próximas a vencer.",
+                fx(() -> control("inicio-sin-alertas", Label.class).getText()));
+
+        pulsar("inicio-cliente");
+        assertTrue(fx(() -> existe("cliente-nombre")));
+        cerrarDialogo();
+
+        pulsar("ver-agenda");
+        assertTrue(fx(() -> existe("tabla-turnos")),
+                "La navegación desde la agenda debe mostrar Turnos; seleccionado="
+                        + fx(() -> control("nav-turnos", ToggleButton.class).isSelected()));
+        pulsar("nav-inicio");
+        pulsar("inicio-vacunaciones");
+        assertTrue(fx(() -> existe("tabla-vacunaciones")));
+        assertEquals("Todavía no hay vacunaciones registradas.",
+                fx(() -> ((Label) tabla("tabla-vacunaciones").getPlaceholder()).getText()));
+        assertFalse(fx(() -> existe("historial-pestanas")));
+        pulsar("nav-historial");
+        assertTrue(fx(() -> existe("historial-mascota")));
+        assertFalse(fx(() -> existe("tabla-vacunaciones")));
+    }
+
+    @Test void inicioListaTurnosFuturosNoCanceladosConTodosSusDatos() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "Julia", "López", "45678901", "3764000000", "");
+        Opcion<Servicio> peluqueria = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof Peluqueria).findFirst().orElseThrow();
+        LocalDate dia = LocalDate.now().plusDays(2);
+        List<Turno> turnosEsperados = new ArrayList<>();
+
+        for (int i = 0; i < 4; i++) {
+            String ficha = "INI-" + i;
+            contexto.clientes().registrarMascota(cliente.getId(), ficha, "Mascota " + i,
+                    Especie.PERRO, "", LocalDate.now().minusYears(2));
+            Turno turno = contexto.turnos().registrarTurno(cliente.getId(), ficha, null,
+                    List.of(new ServicioSolicitado(peluqueria.id(), null)),
+                    dia.atTime(10 + i * 2, 0));
+            Long turnoId = contexto.id(turno);
+            if (i == 1 || i == 2) {
+                contexto.turnos().confirmarTurno(turnoId);
+            }
+            if (i == 2) {
+                contexto.turnos().marcarAtendido(turnoId);
+            }
+            if (i == 3) {
+                contexto.turnos().cancelarTurno(turnoId, LocalDateTime.now());
+            } else {
+                turnosEsperados.add(contexto.turnos().consultarTurno(turnoId));
+            }
+        }
+
+        refrescar();
+        TableView<Opcion<Turno>> agenda = fx(() -> {
+            @SuppressWarnings("unchecked")
+            TableView<Opcion<Turno>> tabla = (TableView<Opcion<Turno>>) tabla("agenda-inicio");
+            return tabla;
+        });
+        assertEquals(3, fx(() -> agenda.getItems().size()));
+        for (int i = 0; i < turnosEsperados.size(); i++) {
+            int indice = i;
+            Turno turno = turnosEsperados.get(i);
+            List<String> valores = fx(() -> {
+                Opcion<Turno> fila = agenda.getItems().get(indice);
+                return agenda.getColumns().stream()
+                        .map(columna -> (String) columna.getCellObservableValue(fila).getValue())
+                        .toList();
+            });
+            assertEquals(turno.getFechaHoraInicio().format(Componentes.FECHA_HORA), valores.get(0));
+            assertEquals(turno.getMascota().getNombre(), valores.get(1));
+            assertEquals(TurnosController.servicios(turno), valores.get(2));
+            assertEquals("Sin asignar", valores.get(3));
+            assertEquals(turno.getEstado().toString(), valores.get(4));
+        }
+    }
+
+    @Test void clientesPermiteBuscarEditarContactoYConsultarMascotasPorPropietario() throws Exception {
+        Cliente ana = contexto.clientes().registrarCliente(
+                "Lucía", "Pérez", "30123456", "3764000000", "lucia@example.com");
+        Cliente bruno = contexto.clientes().registrarCliente(
+                "Bruno", "Díaz", "30987654", "3764555555", "bruno@example.com");
+        contexto.clientes().registrarMascota(ana.getId(), "CLI-01", "Mora",
+                Especie.PERRO, "Mestiza", LocalDate.now().minusYears(4));
+        contexto.clientes().registrarMascota(ana.getId(), "CLI-02", "Nube",
+                Especie.GATO, "", LocalDate.now().minusYears(2));
+        contexto.clientes().darDeBajaMascota(ana.getId(), "CLI-02");
+        contexto.clientes().registrarMascota(bruno.getId(), "CLI-03", "Tilo",
+                Especie.PERRO, "", LocalDate.now().minusYears(1));
+        refrescar();
+
+        pulsar("nav-clientes");
+        texto("buscar-clientes", "lucia@example.com");
+        assertEquals(1, fx(() -> tabla("tabla-clientes").getItems().size()));
+        fx(() -> { tabla("tabla-clientes").getSelectionModel().selectFirst(); return null; });
+        pulsar("ver-mascotas-cliente");
+        assertEquals(0, fx(() -> control("clientes-pestanas", TabPane.class)
+                .getSelectionModel().getSelectedIndex()));
+
+        @SuppressWarnings("unchecked")
+        TableView<FichaMascota> tablaMascotas = fx(() -> (TableView<FichaMascota>) tabla("tabla-mascotas"));
+        assertEquals(2, fx(() -> tablaMascotas.getItems().size()));
+        assertTrue(fx(() -> tablaMascotas.getItems().stream()
+                .allMatch(f -> f.clienteId().equals(ana.getId()))));
+        fx(() -> {
+            ComboBox<String> filtroEstado = control("estado-mascotas", ComboBox.class);
+            filtroEstado.setValue("Inactivas");
+            return null;
+        });
+        assertEquals(1, fx(() -> tablaMascotas.getItems().size()));
+        assertFalse(fx(() -> tablaMascotas.getItems().get(0).mascota().estaActiva()));
+        fx(() -> {
+            ComboBox<String> filtroEstado = control("estado-mascotas", ComboBox.class);
+            filtroEstado.setValue("Todas");
+            return null;
+        });
+        pulsar("limpiar-filtro-propietario");
+        assertEquals(3, fx(() -> tablaMascotas.getItems().size()));
+
+        fx(() -> {
+            control("clientes-pestanas", TabPane.class).getSelectionModel().select(1);
+            return null;
+        });
+        texto("buscar-clientes", "");
+        assertEquals(2, fx(() -> tabla("tabla-clientes").getItems().size()));
+        fx(() -> {
+            TableView<Cliente> tablaClientes = (TableView<Cliente>) tabla("tabla-clientes");
+            tablaClientes.getItems().stream().filter(c -> c.getId().equals(ana.getId()))
+                    .findFirst().ifPresent(tablaClientes.getSelectionModel()::select);
+            return null;
+        });
+        assertFalse(fx(() -> control("nueva-mascota-cliente", Button.class).isDisabled()));
+        pulsar("nueva-mascota-cliente");
+        assertEquals(ana.getId(), fx(() -> {
+            ComboBox<Opcion<Cliente>> selectorPropietario =
+                    control("mascota-propietario", ComboBox.class);
+            return selectorPropietario.getValue().id();
+        }));
+        cerrarDialogo();
+
+        pulsar("editar-cliente");
+        texto("cliente-telefono", "3764999999");
+        texto("cliente-email", "lucia.actualizada@example.com");
+        pulsar("guardar-formulario");
+        esperarListo();
+        Cliente actualizado = contexto.clientes().listarClientes().stream()
+                .filter(c -> c.getId().equals(ana.getId())).findFirst().orElseThrow();
+        assertEquals("3764999999", actualizado.getTelefono().orElseThrow());
+        assertEquals("lucia.actualizada@example.com", actualizado.getEmail().orElseThrow());
+    }
+
+    @Test void accionesDeFilaMuestranElDetalleYEditanLaMascotaCorrespondiente() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "María", "López", "40123456", "3764000000", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "ROW-01", "Lila",
+                Especie.GATO, "Siamés", LocalDate.now().minusYears(3));
+        contexto.clientes().registrarMascota(cliente.getId(), "ROW-02", "Tango",
+                Especie.PERRO, "Mestizo", LocalDate.now().minusYears(5));
+        refrescar();
+        pulsar("nav-clientes");
+
+        assertEquals(8, fx(() -> tabla("tabla-mascotas").getColumns().size()));
+        assertEquals("Acciones", fx(() ->
+                tabla("tabla-mascotas").getColumns().get(7).getText()));
+        pulsarAccionMascota("Tango", "ver-detalles-mascota");
+        assertEquals("Tango", fx(() -> control("detalle-mascota-nombre", Label.class).getText()));
+        assertTrue(fx(() -> control("detalle-mascota-dialog", DialogPane.class)
+                .lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                .anyMatch(t -> t.equals("ROW-02"))));
+        assertTrue(fx(() -> control("detalle-mascota-dialog", DialogPane.class)
+                .lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                .anyMatch(t -> t.equals("López, María"))));
+        pulsar("historial-mascota-detalle");
+        assertTrue(fx(() -> control("historial-mascota", ComboBox.class)
+                .getValue().toString().contains("ROW-02")));
+
+        pulsar("nav-clientes");
+        pulsarAccionMascota("Tango", "editar-mascota");
+        assertEquals("Tango", fx(() -> control("mascota-nombre", TextField.class).getText()));
+        assertEquals("ROW-02", fx(() -> control("mascota-ficha", TextField.class).getText()));
+        cerrarDialogo();
+        pulsarAccionMascotaConfirmando("Tango", "desactivar-mascota");
+        esperarListo();
+        List<Mascota> mascotasGuardadas = contexto.clientes().listarClientes().stream()
+                .flatMap(c -> c.getMascotas().stream()).toList();
+        assertTrue(mascotasGuardadas.stream()
+                .filter(m -> m.getNumeroFicha().equals("ROW-02"))
+                .noneMatch(Mascota::estaActiva));
+        assertTrue(mascotasGuardadas.stream()
+                .filter(m -> m.getNumeroFicha().equals("ROW-01"))
+                .allMatch(Mascota::estaActiva));
+    }
+
+    @Test void turnosFiltraPorPropietarioYAccionesDeFilaUsanElTurnoCorrespondiente() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "María", "Turno", "50123456", "3764000000", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "TUR-01", "Paciente Uno",
+                Especie.PERRO, "", LocalDate.now().minusYears(3));
+        contexto.clientes().registrarMascota(cliente.getId(), "TUR-02", "Paciente Dos",
+                Especie.GATO, "", LocalDate.now().minusYears(2));
+        Opcion<Servicio> peluqueria = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof Peluqueria).findFirst().orElseThrow();
+        LocalDate dia = LocalDate.now().plusDays(3);
+        contexto.turnos().registrarTurno(cliente.getId(), "TUR-01", null,
+                List.of(new ServicioSolicitado(peluqueria.id(), null)), dia.atTime(9, 0));
+        contexto.turnos().registrarTurno(cliente.getId(), "TUR-02", null,
+                List.of(new ServicioSolicitado(peluqueria.id(), null)), dia.atTime(11, 0));
+        refrescar();
+        pulsar("nav-turnos");
+
+        assertEquals(8, fx(() -> tabla("tabla-turnos").getColumns().size()));
+        texto("buscar-turnos", "maría turno");
+        assertEquals(2, fx(() -> tabla("tabla-turnos").getItems().size()));
+        texto("buscar-turnos", "paciente dos");
+        assertEquals(1, fx(() -> tabla("tabla-turnos").getItems().size()));
+        texto("buscar-turnos", "");
+
+        pulsarAccionTurno("Paciente Dos", "detalle-turno");
+        assertTrue(fx(() -> control("detalle-turno-dialog", DialogPane.class)
+                .lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                .anyMatch(t -> t.contains("Paciente Dos · TUR-02"))));
+        assertTrue(fx(() -> control("detalle-turno-dialog", DialogPane.class)
+                .lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                .anyMatch(t -> t.contains("María Turno"))));
+        cerrarDialogo();
+
+        pulsarAccionTurno("Paciente Dos", "confirmar-turno");
+        esperarListo();
+        List<Turno> turnos = contexto.turnos().listarTurnos();
+        assertEquals(EstadoTurno.PENDIENTE, turnos.stream()
+                .filter(t -> t.getMascota().getNumeroFicha().equals("TUR-01"))
+                .findFirst().orElseThrow().getEstado());
+        assertEquals(EstadoTurno.CONFIRMADO, turnos.stream()
+                .filter(t -> t.getMascota().getNumeroFicha().equals("TUR-02"))
+                .findFirst().orElseThrow().getEstado());
+    }
+
     @Test void registraCorrigeAtiendeYSeparaElHistorialPorMascota() throws Exception {
         pulsar("nav-clientes");
         pulsar("nuevo-cliente");
@@ -146,8 +401,7 @@ class InterfazJavaFxTest {
         contexto.clientes().registrarMascota(cliente.getId(), "V-01", "Luna", Especie.GATO, "", LocalDate.now().minusYears(3));
         contexto.clientes().registrarMascota(cliente.getId(), "V-02", "Sol", Especie.PERRO, "", LocalDate.now().minusYears(2));
         refrescar();
-        pulsar("nav-historial");
-        fx(() -> { control("historial-pestanas", TabPane.class).getSelectionModel().select(1); return null; });
+        pulsar("nav-vacunaciones");
         pulsar("registrar-vacunacion");
         seleccionarPrimero("vacunacion-veterinario");
         seleccionarPrimero("vacunacion-vacuna");
@@ -157,7 +411,32 @@ class InterfazJavaFxTest {
         esperarListo();
         assertEquals(1, contexto.vacunaciones().listarAplicaciones().size());
         assertEquals(1, fx(() -> tabla("tabla-vacunaciones").getItems().size()));
+        assertEquals("1", fx(() -> control("vacunaciones-al-dia", Label.class).getText()));
+        assertEquals(1, fx(() -> {
+            ComboBox filtro = control("filtro-estado-vacunas", ComboBox.class);
+            filtro.setValue("Al día");
+            return tabla("tabla-vacunaciones").getItems().size();
+        }));
+        assertEquals(0, fx(() -> {
+            ComboBox filtro = control("filtro-estado-vacunas", ComboBox.class);
+            filtro.setValue("Vencida");
+            return tabla("tabla-vacunaciones").getItems().size();
+        }));
+        assertEquals("No hay vacunaciones que coincidan con los filtros.",
+                fx(() -> ((Label) tabla("tabla-vacunaciones").getPlaceholder()).getText()));
+        fx(() -> {
+            ComboBox filtro = control("filtro-estado-vacunas", ComboBox.class);
+            filtro.setValue("Todos los estados");
+            return null;
+        });
         capturar("vacunaciones");
+        pulsar("nav-historial");
+        seleccionar("historial-mascota", o -> o.toString().contains("V-01"));
+        assertEquals(1, fx(() -> {
+            String texto = textosHistorial();
+            return texto.split("Vacunación ·", -1).length - 1;
+        }));
+        pulsar("nav-vacunaciones");
         pulsar("registrar-vacunacion");
         seleccionarPrimero("vacunacion-veterinario");
         seleccionarPrimero("vacunacion-vacuna");
@@ -222,11 +501,78 @@ class InterfazJavaFxTest {
         refrescar();
         pulsar("nav-historial");
         seleccionar("historial-mascota", o -> o.toString().contains("(G-10)"));
-        fx(() -> { control("historial-pestanas", TabPane.class).getSelectionModel().select(1); return null; });
-        assertTrue(fx(() -> control("registrar-vacunacion", Button.class).isDisabled()));
+        assertTrue(fx(() -> control("historial-ficha", Parent.class).lookupAll(".label").stream()
+                .map(n -> ((Label) n).getText())
+                .anyMatch(texto -> texto.contains("Mascota inactiva"))));
+        pulsar("nav-vacunaciones");
+        pulsar("registrar-vacunacion");
+        assertFalse(fx(() -> {
+            ComboBox<?> selector = control("vacunacion-mascota", ComboBox.class);
+            return selector.getItems().stream()
+                    .map(FichaMascota.class::cast)
+                    .anyMatch(ficha -> ficha.mascota().getNumeroFicha().equals("G-10"));
+        }));
+        cerrarDialogo();
         pulsar("nav-catalogos");
         assertEquals(4, fx(() -> tabla("catalogo-servicios").getItems().size()));
         capturar("catalogos");
+    }
+
+    @Test void configuracionConsultaLosCatalogosRealesYPermiteFiltrar() throws Exception {
+        List<Opcion<Veterinario>> veterinarios = contexto.catalogos().listarVeterinarios();
+        List<Opcion<Servicio>> servicios = contexto.catalogos().listarServicios();
+        List<Opcion<Vacuna>> vacunas = contexto.catalogos().listarVacunas();
+
+        pulsar("nav-catalogos");
+        assertEquals("Configuración",
+                fx(() -> control("nav-catalogos", ToggleButton.class).getText()));
+        assertTrue(fx(() -> control("nav-catalogos", ToggleButton.class).isSelected()));
+        assertEquals(veterinarios.size(), fx(() -> tabla("catalogo-veterinarios").getItems().size()));
+        assertEquals(servicios.size(), fx(() -> tabla("catalogo-servicios").getItems().size()));
+        assertEquals(vacunas.size(), fx(() -> tabla("catalogo-vacunas").getItems().size()));
+        assertEquals(Integer.toString(veterinarios.size()),
+                fx(() -> control("configuracion-cantidad-veterinarios", Label.class).getText()));
+        assertEquals(Integer.toString(servicios.size()),
+                fx(() -> control("configuracion-cantidad-servicios", Label.class).getText()));
+        assertEquals(Integer.toString(vacunas.size()),
+                fx(() -> control("configuracion-cantidad-vacunas", Label.class).getText()));
+        assertEquals(4, servicios.size());
+
+        if (!veterinarios.isEmpty()) {
+            Veterinario veterinario = veterinarios.get(0).valor();
+            assertEquals(veterinario.getNombre() + " " + veterinario.getApellido(),
+                    fx(() -> textoCelda("catalogo-veterinarios", 0, 0)));
+            assertEquals(veterinario.getMatricula(),
+                    fx(() -> textoCelda("catalogo-veterinarios", 0, 1)));
+        }
+        Servicio servicio = servicios.get(0).valor();
+        assertEquals(servicio.getNombre(), fx(() -> textoCelda("catalogo-servicios", 0, 0)));
+        assertEquals(servicio.getDuracionMinutos() + " min",
+                fx(() -> textoCelda("catalogo-servicios", 0, 1)));
+        assertEquals(Componentes.dinero(servicio.calcularImporte()),
+                fx(() -> textoCelda("catalogo-servicios", 0, 2)));
+        if (!vacunas.isEmpty()) {
+            Vacuna vacuna = vacunas.get(0).valor();
+            assertEquals(vacuna.getNombreComercial(),
+                    fx(() -> textoCelda("catalogo-vacunas", 0, 0)));
+            assertEquals(vacuna.getEnfermedadQuePreviene(),
+                    fx(() -> textoCelda("catalogo-vacunas", 0, 1)));
+            assertEquals(vacuna.getPeriodicidadMeses() + " meses",
+                    fx(() -> textoCelda("catalogo-vacunas", 0, 2)));
+        }
+
+        texto("buscar-veterinarios", "sin-coincidencias");
+        texto("buscar-servicios", "sin-coincidencias");
+        texto("buscar-vacunas", "sin-coincidencias");
+        assertEquals("No hay veterinarios que coincidan con la búsqueda.",
+                fx(() -> ((Label) tabla("catalogo-veterinarios").getPlaceholder()).getText()));
+        assertEquals("No hay servicios que coincidan con la búsqueda.",
+                fx(() -> ((Label) tabla("catalogo-servicios").getPlaceholder()).getText()));
+        assertEquals("No hay vacunas que coincidan con la búsqueda.",
+                fx(() -> ((Label) tabla("catalogo-vacunas").getPlaceholder()).getText()));
+        assertTrue(fx(() -> tabla("catalogo-veterinarios").getItems().isEmpty()));
+        assertTrue(fx(() -> tabla("catalogo-servicios").getItems().isEmpty()));
+        assertTrue(fx(() -> tabla("catalogo-vacunas").getItems().isEmpty()));
     }
 
     private void crearMascotaDesdeFormulario(String ficha, String nombre) throws Exception {
@@ -255,11 +601,89 @@ class InterfazJavaFxTest {
         });
     }
     private void seleccionarFila(String id, int indice) throws Exception { fx(() -> { tabla(id).getSelectionModel().select(indice); return null; }); }
+    private void pulsarAccionMascota(String nombre, String id) throws Exception {
+        fx(() -> {
+            TableView<?> tabla = tabla("tabla-mascotas");
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof FichaMascota ficha
+                            && ficha.mascota().getNombre().equals(nombre))
+                    .findFirst().orElseThrow(() -> new AssertionError(
+                            "No se encontró la fila de la mascota " + nombre));
+            Button accion = (Button) fila.lookup("#" + id);
+            assertNotNull(accion, "No se encontró la acción " + id + " en la fila de " + nombre);
+            accion.fire();
+            return null;
+        });
+    }
+
+    private void pulsarAccionMascotaConfirmando(String nombre, String id) throws Exception {
+        fx(() -> {
+            TableView<?> tabla = tabla("tabla-mascotas");
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof FichaMascota ficha
+                            && ficha.mascota().getNombre().equals(nombre))
+                    .findFirst().orElseThrow(() -> new AssertionError(
+                            "No se encontró la fila de la mascota " + nombre));
+            Button accion = (Button) fila.lookup("#" + id);
+            assertNotNull(accion);
+            Platform.runLater(() -> {
+                for (Window modal : List.copyOf(Window.getWindows())) {
+                    if (modal != ventana && modal.isShowing()
+                            && modal.getScene().getRoot() instanceof DialogPane dialogPane
+                            && dialogPane.lookupButton(ButtonType.OK) instanceof Button confirmar) {
+                        confirmar.fire();
+                        return;
+                    }
+                }
+            });
+            accion.fire();
+            return null;
+        });
+    }
+
+    private void pulsarAccionTurno(String nombreMascota, String id) throws Exception {
+        fx(() -> {
+            TableView<?> tabla = tabla("tabla-turnos");
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof Opcion<?> opcion
+                            && opcion.valor() instanceof Turno turno
+                            && turno.getMascota().getNombre().equals(nombreMascota))
+                    .findFirst().orElseThrow(() -> new AssertionError(
+                            "No se encontró el turno de " + nombreMascota));
+            Button accion = (Button) fila.lookup("#" + id);
+            assertNotNull(accion, "No se encontró la acción " + id + " del turno.");
+            accion.fire();
+            return null;
+        });
+    }
+
     private TableView<?> tabla(String id) { return control(id, TableView.class); }
 
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private String textoCelda(String tablaId, int fila, int columna) {
+        TableView tabla = tabla(tablaId);
+        TableColumn celda = (TableColumn) tabla.getColumns().get(columna);
+        return String.valueOf(celda.getCellObservableValue(tabla.getItems().get(fila)).getValue());
+    }
+
     private boolean existe(String id) {
-        return Window.getWindows().stream().filter(Window::isShowing)
-                .anyMatch(w -> w.getScene().getRoot().lookup("#" + id) != null);
+        return Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> {
+            Parent raiz = w.getScene().getRoot();
+            raiz.applyCss();
+            return raiz.lookup("#" + id) != null;
+        });
     }
 
     private <T> T control(String id, Class<T> tipo) {
