@@ -1,5 +1,7 @@
 package com.veterinaria.aplicacion;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.ConsultaMedica;
 import com.veterinaria.modelo.DetalleTurno;
@@ -31,6 +33,29 @@ class ServicioTurnosTest {
     Path carpetaTemporal;
 
     @Test
+    void rechazaAtencionAnticipadaSinGuardarResultadosNiCambiarElEstado() {
+        LocalDateTime inicio = LocalDate.now().plusDays(1).atTime(9, 0);
+        Long id;
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            id = guardarTurno(fabrica, crearTurno(inicio));
+            ServicioTurnos servicio = new ServicioTurnos(fabrica);
+            servicio.confirmarTurno(id);
+            assertThrows(DatosInvalidosException.class,
+                    () -> servicio.registrarResultado(id, 1, "Sin alteraciones", "Reposo"));
+            DatosInvalidosException error = assertThrows(DatosInvalidosException.class,
+                    () -> servicio.marcarAtendido(id));
+            assertTrue(error.getMessage().contains("fecha y hora de inicio"));
+        }
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            Turno recuperado = new ServicioTurnos(fabrica).consultarTurno(id);
+            assertEquals(inicio, recuperado.getFechaHoraInicio());
+            assertEquals(EstadoTurno.CONFIRMADO, recuperado.getEstado());
+            assertTrue(recuperado.getDetalles().get(1).getDiagnostico().isEmpty());
+            assertTrue(recuperado.getDetalles().get(1).getTratamiento().isEmpty());
+        }
+    }
+
+    @Test
     void confirmaRegistraResultadoYAtiendeConPersistencia() {
         LocalDateTime inicio = LocalDate.now()
                 .plusDays(3)
@@ -46,6 +71,7 @@ class ServicioTurnosTest {
             ServicioTurnos servicio = new ServicioTurnos(fabrica);
 
             confirmado = servicio.confirmarTurno(identificador);
+            transcurrirReserva(fabrica, identificador);
 
             servicio.registrarResultado(
                     identificador, 1, "Sin alteraciones", "");
@@ -77,7 +103,7 @@ class ServicioTurnosTest {
                 EstadoTurno.ATENDIDO,
                 listado.get(0).getEstado());
 
-        assertEquals(inicio, recuperado.getFechaHoraInicio());
+        assertEquals(inicio.minusDays(30), recuperado.getFechaHoraInicio());
 
         assertEquals(
                 "Toby",
@@ -222,6 +248,7 @@ class ServicioTurnosTest {
 
             servicio.confirmarTurno(identificador);
 
+            transcurrirReserva(fabrica, identificador);
             assertThrows(
                     DatosInvalidosException.class,
                     () -> servicio.marcarAtendido(identificador));

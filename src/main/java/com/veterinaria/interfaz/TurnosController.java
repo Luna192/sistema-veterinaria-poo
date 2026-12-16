@@ -9,6 +9,8 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
 import javafx.scene.Node;
@@ -79,28 +81,47 @@ public final class TurnosController {
         cancelar.setTooltip(new Tooltip("Solo se permite cancelar con más de 24 horas de anticipación."));
         List<Button> botones = List.of(detalle, confirmar, consulta, vacuna, atender, cancelar);
         botones.forEach(b -> b.setDisable(true));
-        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, opcion) -> {
+        Runnable actualizarAcciones = () -> {
+            Opcion<Turno> opcion = tabla.getSelectionModel().getSelectedItem();
             botones.forEach(b -> b.setDisable(opcion == null));
             if (opcion == null) return;
             Turno turno = opcion.valor();
             boolean activo = turno.getMascota().estaActiva();
             boolean confirmado = turno.getEstado() == EstadoTurno.CONFIRMADO;
+            boolean iniciado = !LocalDateTime.now().isBefore(turno.getFechaHoraInicio());
             confirmar.setDisable(!activo || turno.getEstado() != EstadoTurno.PENDIENTE);
-            consulta.setDisable(!activo || !confirmado || turno.getDetalles().stream()
+            consulta.setDisable(!activo || !confirmado || !iniciado || turno.getDetalles().stream()
                     .noneMatch(d -> d.getServicio().requiereRegistroMedico()));
             vacuna.setDisable(!activo || !confirmado || turno.getDetalles().stream()
                     .noneMatch(d -> d.getServicio() instanceof Vacunacion && d.getAplicacionVacuna().isEmpty()));
-            atender.setDisable(!activo || !confirmado);
+            atender.setDisable(!activo || !confirmado || !iniciado);
+            String ayuda = iniciado ? "Disponible para un turno confirmado y una mascota activa."
+                    : "Disponible a partir del " + turno.getFechaHoraInicio().format(FECHA_HORA) + ".";
+            consulta.setTooltip(new Tooltip(ayuda));
+            atender.setTooltip(new Tooltip(ayuda));
             cancelar.setDisable((turno.getEstado() != EstadoTurno.PENDIENTE && !confirmado)
                     || Duration.between(LocalDateTime.now(), turno.getFechaHoraInicio()).compareTo(Duration.ofHours(24)) <= 0);
-        });
+        };
+        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> actualizarAcciones.run());
         FlowPane acciones = new FlowPane(8, 8);
         acciones.getChildren().addAll(botones);
-        return pagina("Turnos", "Reservá servicios consecutivos y registrá cada atención.",
+        VBox vista = pagina("Turnos", "Reservá servicios consecutivos y registrá cada atención.",
                 fila(primario("Nuevo turno", "nuevo-turno", this::nuevoTurno), buscar),
                 fila(estado, veterinario, fecha, boton("Limpiar fecha", "limpiar-fecha", () -> fecha.setValue(null))),
                 tarjeta(tabla, acciones),
-                etiqueta("Cancelaciones: más de 24 horas de anticipación. Los turnos atendidos y cancelados conservan sus datos.", "muted"));
+                etiqueta("Diagnóstico y cierre de atención: desde la fecha y hora de inicio del turno. Cancelaciones: más de 24 horas de anticipación.", "muted"));
+        Timeline reloj = new Timeline();
+        reloj.getKeyFrames().add(new KeyFrame(javafx.util.Duration.seconds(1), e -> {
+            if (vista.getScene() == null || vista.getScene().getWindow() == null
+                    || !vista.getScene().getWindow().isShowing()) reloj.stop();
+            else actualizarAcciones.run();
+        }));
+        reloj.setCycleCount(Timeline.INDEFINITE);
+        vista.sceneProperty().addListener((o, anterior, actual) -> {
+            if (actual == null) reloj.stop();
+            else { actualizarAcciones.run(); reloj.play(); }
+        });
+        return vista;
     }
 
     public void nuevoTurno() {
