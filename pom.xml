@@ -12,7 +12,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <junit.version>5.11.4</junit.version>
         <javafx.version>21.0.13.1</javafx.version>
-        <modo>normal</modo>
     </properties>
     <dependencies>
         <dependency>
@@ -60,9 +59,6 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>com.veterinaria.InicioVeterinaria</mainClass>
-                    <options>
-                        <option>-Dmodo=${modo}</option>
-                    </options>
                 </configuration>
             </plugin>
             <plugin>

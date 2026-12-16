@@ -33,7 +33,7 @@ class ContextoAplicacionTest {
             assertEquals(1, contexto.getServicioCatalogos().listarVeterinarios().size());
             assertEquals(1, contexto.getServicioCatalogos().listarVacunas().size());
             assertTrue(contexto.getServicioClientes().listarClientes().isEmpty(),
-                    "El modo normal no debe ejecutar el inicializador demostrativo.");
+                    "La apertura normal no debe crear clientes de ejemplo.");
             contexto.getServicioClientes().registrarCliente(
                     "Dato", "Persistente", "900001", "3764000000", "");
         }

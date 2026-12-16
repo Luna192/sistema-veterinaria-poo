@@ -2,7 +2,6 @@ package com.veterinaria.aplicacion;
 
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -26,32 +25,8 @@ public final class ContextoAplicacion implements AutoCloseable {
         return abrir(Map.of());
     }
 
-    public static ContextoAplicacion abrirEntornoDesarrollo() {
-        return abrirEntornoDesarrollo(Map.of());
-    }
-
-    static ContextoAplicacion abrirEntornoDesarrollo(
-            Map<String, ?> propiedadesConexion) {
-
-        Objects.requireNonNull(
-                propiedadesConexion,
-                "Las propiedades de conexión son obligatorias.");
-
-        Map<String, Object> propiedades = new HashMap<>(propiedadesConexion);
-        propiedades.put("hibernate.hbm2ddl.auto", "create");
-        propiedades.put("hibernate.show_sql", "false");
-        return abrir(propiedades, true);
-    }
-
     public static ContextoAplicacion abrir(
             Map<String, ?> propiedades) {
-
-        return abrir(propiedades, false);
-    }
-
-    private static ContextoAplicacion abrir(
-            Map<String, ?> propiedades,
-            boolean cargarDemostracion) {
 
         Objects.requireNonNull(
                 propiedades,
@@ -66,11 +41,6 @@ public final class ContextoAplicacion implements AutoCloseable {
                     new ContextoAplicacion(fabrica);
 
             contexto.servicioCatalogos.inicializarDatos();
-            if (cargarDemostracion) {
-                new InicializadorDatosDemostracion(
-                        fabrica, contexto).cargar();
-            }
-
             return contexto;
 
         } catch (RuntimeException | Error error) {

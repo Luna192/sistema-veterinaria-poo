@@ -17,21 +17,10 @@ public class VeterinariaApp extends Application {
     public void init() {
         Locale.setDefault(Locale.forLanguageTag("es-AR"));
         try {
-            contexto = new ContextoInterfaz(
-                    abrirContexto(System.getProperty("modo", "normal")));
+            contexto = new ContextoInterfaz(ContextoAplicacion.abrir());
         } catch (Exception e) {
             errorInicio = e;
         }
-    }
-
-    private static ContextoAplicacion abrirContexto(String modo) {
-        return switch (modo) {
-            case "normal" -> ContextoAplicacion.abrir();
-            case "demo" -> ContextoAplicacion.abrirEntornoDesarrollo();
-            default -> throw new IllegalArgumentException(
-                    "Modo de ejecución desconocido: " + modo
-                            + ". Usá «normal» o «demo».");
-        };
     }
 
     @Override
