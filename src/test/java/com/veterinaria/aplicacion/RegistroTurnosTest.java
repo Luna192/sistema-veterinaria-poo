@@ -1,5 +1,7 @@
 package com.veterinaria.aplicacion;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.*;
 import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import java.math.BigDecimal;
@@ -166,15 +168,18 @@ class RegistroTurnosTest {
                 registro.registrar(deOtraMascota);
 
                 primero.confirmar();
+                transcurrirReserva(primero);
                 primero.marcarAtendido();
 
                 segundo.confirmar();
+                transcurrirReserva(segundo);
                 segundo.marcarAtendido();
 
                 confirmado.confirmar();
                 cancelado.cancelar(inicio.minusDays(3));
 
                 deOtraMascota.confirmar();
+                transcurrirReserva(deOtraMascota);
                 deOtraMascota.marcarAtendido();
 
                 toby.darDeBaja();

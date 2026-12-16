@@ -106,13 +106,12 @@ final class InicializadorDatosDemostracion {
                 List.of(new ServicioSolicitado(guarderia.id(), 180)),
                 hoy.plusDays(3).atTime(9, 0));
 
-        Turno peluqueriaAtendida = turnos.registrarTurno(
+        Turno peluqueriaConfirmada = turnos.registrarTurno(
                 ana.getId(), "HC-1001", null,
                 List.of(new ServicioSolicitado(peluqueria.id(), null)),
                 hoy.plusDays(4).atTime(11, 0));
-        Long peluqueriaAtendidaId = contexto.obtenerIdentificador(peluqueriaAtendida);
-        turnos.confirmarTurno(peluqueriaAtendidaId);
-        turnos.marcarAtendido(peluqueriaAtendidaId);
+        Long peluqueriaConfirmadaId = contexto.obtenerIdentificador(peluqueriaConfirmada);
+        turnos.confirmarTurno(peluqueriaConfirmadaId);
 
         Turno peluqueriaCancelada = turnos.registrarTurno(
                 lucia.getId(), "HC-3002", null,

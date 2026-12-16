@@ -9,14 +9,19 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.shape.SVGPath;
+import javafx.stage.Window;
 import static com.veterinaria.interfaz.Componentes.*;
 
 public final class TurnosController {
@@ -117,17 +122,18 @@ public final class TurnosController {
                 boolean mascotaActiva = turno.getMascota().estaActiva();
                 boolean confirmado = turno.getEstado() == EstadoTurno.CONFIRMADO;
                 boolean pendiente = turno.getEstado() == EstadoTurno.PENDIENTE;
+                boolean iniciado = !LocalDateTime.now().isBefore(turno.getFechaHoraInicio());
                 detalle.setAccessibleText("Ver detalle del turno de "
                         + turno.getMascota().getNombre());
                 confirmar.setDisable(!mascotaActiva || !pendiente);
-                consulta.setDisable(!mascotaActiva || !confirmado
+                consulta.setDisable(!mascotaActiva || !confirmado || !iniciado
                         || turno.getDetalles().stream()
                                 .noneMatch(d -> d.getServicio().requiereRegistroMedico()));
                 vacuna.setDisable(!mascotaActiva || !confirmado
                         || turno.getDetalles().stream().noneMatch(d ->
                                 d.getServicio() instanceof Vacunacion
                                         && d.getAplicacionVacuna().isEmpty()));
-                atender.setDisable(!mascotaActiva || !confirmado);
+                atender.setDisable(!mascotaActiva || !confirmado || !iniciado);
                 cancelar.setDisable((!pendiente && !confirmado)
                         || Duration.between(LocalDateTime.now(),
                                 turno.getFechaHoraInicio()).compareTo(Duration.ofHours(24)) <= 0);
@@ -225,7 +231,7 @@ public final class TurnosController {
         GridPane.setHgrow(veterinario, Priority.ALWAYS);
         GridPane.setHgrow(estado, Priority.ALWAYS);
 
-        return pagina("Turnos",
+        Node vista = pagina("Turnos",
                 "Gestioná la agenda clínica, los servicios secuenciales y la disponibilidad de Guardería.",
                 fila(primario("Nuevo turno", "nuevo-turno", this::nuevoTurno)),
                 indicadores,
@@ -233,6 +239,36 @@ public final class TurnosController {
                 tarjeta(tabla),
                 etiqueta("La disponibilidad y las reglas del turno se validan al registrarlo. "
                         + "Los turnos atendidos y cancelados conservan sus datos.", "muted"));
+        Timeline reloj = new Timeline(new KeyFrame(javafx.util.Duration.seconds(1),
+                evento -> tabla.refresh()));
+        reloj.setCycleCount(Timeline.INDEFINITE);
+        Runnable actualizarReloj = () -> {
+            Scene escena = vista.getScene();
+            Window ventana = escena == null ? null : escena.getWindow();
+            if (ventana != null && ventana.isShowing()) {
+                if (reloj.getStatus() != Timeline.Status.RUNNING) reloj.play();
+            } else {
+                reloj.stop();
+            }
+        };
+        ChangeListener<Boolean> cambioVisibilidad = (observable, anterior, visible) ->
+                actualizarReloj.run();
+        ChangeListener<Window> cambioVentana = (observable, anterior, actual) -> {
+            if (anterior != null) anterior.showingProperty().removeListener(cambioVisibilidad);
+            if (actual != null) actual.showingProperty().addListener(cambioVisibilidad);
+            actualizarReloj.run();
+        };
+        ChangeListener<Scene> cambioEscena = (observable, anterior, actual) -> {
+            reloj.stop();
+            if (anterior != null) anterior.windowProperty().removeListener(cambioVentana);
+            if (actual != null) {
+                actual.windowProperty().addListener(cambioVentana);
+                cambioVentana.changed(null, null, actual.getWindow());
+            }
+        };
+        vista.sceneProperty().addListener(cambioEscena);
+        cambioEscena.changed(null, null, vista.getScene());
+        return vista;
     }
 
     public void nuevoTurno() {

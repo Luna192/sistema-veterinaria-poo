@@ -1,5 +1,7 @@
 package com.veterinaria.persistencia;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.ConsultaMedica;
@@ -36,7 +38,7 @@ class TurnoDetallePersistenciaTest {
     @Test
     void conservaOrdenPreciosResultadosYVacunacionAlReabrir() {
         LocalDate fechaAplicacion = LocalDate.now();
-        LocalDateTime inicio = fechaAplicacion.plusDays(3).atTime(9, 0);
+        LocalDateTime inicio = fechaAplicacion.minusDays(27).atTime(9, 0);
 
         Mascota mascota = crearMascota();
         Veterinario veterinario = new Veterinario(
@@ -67,7 +69,7 @@ class TurnoDetallePersistenciaTest {
                         detalleConsulta,
                         detalleVacunacion,
                         detalleGuarderia),
-                inicio);
+                inicio.plusDays(30));
 
         String diagnostico = ("Control clínico: "
                 + "sin alteraciones; ".repeat(30)).strip();
@@ -75,6 +77,7 @@ class TurnoDetallePersistenciaTest {
         detallePeluqueria.registrarObservaciones("Baño y corte");
 
         original.confirmar();
+        transcurrirReserva(original);
 
         original.registrarResultado(
                 detalleConsulta, diagnostico, "");
@@ -223,7 +226,7 @@ class TurnoDetallePersistenciaTest {
                         recuperado.getMascota(),
                         recuperado.getVeterinario().orElseThrow(),
                         List.of(detalles.get(0)),
-                        inicio.plusDays(1)));
+                        LocalDateTime.now().plusDays(1)));
     }
 
     @Test

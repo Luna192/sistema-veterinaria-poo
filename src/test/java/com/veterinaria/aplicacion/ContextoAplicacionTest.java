@@ -1,5 +1,8 @@
 package com.veterinaria.aplicacion;
 
+import jakarta.persistence.Persistence;
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.Especie;
@@ -117,6 +120,9 @@ class ContextoAplicacionTest {
             contexto.getServicioVacunaciones().registrarConTurno(
                     turnoId, 1, vacunaId, hoy);
 
+            try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", propiedades("validate"))) {
+                transcurrirReserva(fabrica, turnoId);
+            }
             turnos.marcarAtendido(turnoId);
         }
 

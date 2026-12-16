@@ -51,6 +51,7 @@
 - **RN-EST-05. Límite de cancelación:** con exactamente 24 horas o menos, se rechaza la cancelación.
 - **RN-EST-06. Estados terminales:** un turno atendido o cancelado no puede volver a otro estado.
 - **RN-EST-07. Conservación:** la cancelación conserva el registro del turno.
+- **RN-EST-08. Inicio de atención:** un turno no puede marcarse atendido antes de su fecha y hora de inicio. La confirmación de una reserva futura sigue permitida.
 
 ## 5. Información médica
 
@@ -60,6 +61,7 @@
 - **RN-MED-04. Resultado sin alteraciones:** puede registrarse «sin alteraciones» cuando corresponda.
 - **RN-MED-05. Tratamiento opcional:** el tratamiento puede quedar vacío.
 - **RN-MED-06. Historial:** el historial se obtiene de los turnos y aplicaciones de vacunas de la mascota, conservando los registros anteriores.
+- **RN-MED-07. Registro anticipado:** el diagnóstico y el tratamiento solo pueden registrarse a partir de la fecha y hora de inicio del turno. Las observaciones de reserva pueden cargarse antes.
 
 ## 6. Vacunación
 

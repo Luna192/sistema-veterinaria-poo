@@ -1,5 +1,7 @@
 package com.veterinaria.aplicacion;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.ConsultaMedica;
@@ -284,6 +286,7 @@ class ServicioCatalogosTest {
             new ServicioVacunaciones(fabrica).registrarConTurno(
                     turnoId, 0, vacunaId, hoy);
 
+            transcurrirReserva(fabrica, turnoId);
             turnos.marcarAtendido(turnoId);
         }
 

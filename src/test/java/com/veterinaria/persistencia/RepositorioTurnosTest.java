@@ -1,5 +1,7 @@
 package com.veterinaria.persistencia;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.ConsultaMedica;
@@ -66,6 +68,7 @@ class RepositorioTurnosTest {
                 fecha.atTime(10, 0));
 
         posterior.confirmar();
+        transcurrirReserva(posterior);
 
         posterior.registrarResultado(
                 consulta, "Sin alteraciones", "");
@@ -89,6 +92,8 @@ class RepositorioTurnosTest {
 
         anterior.cancelar(
                 anterior.getFechaHoraInicio().minusDays(2));
+        transcurrirReserva(anterior);
+        fecha = fecha.minusDays(30);
 
         Long posteriorId;
 

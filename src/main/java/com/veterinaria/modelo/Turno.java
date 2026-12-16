@@ -149,6 +149,8 @@ public class Turno implements Facturable {
                     "La mascota debe estar activa para marcar el turno como atendido.");
         }
 
+        exigirInicioDeAtencion();
+
         boolean faltaDiagnostico = detalles.stream()
                 .filter(detalle ->
                         detalle.getServicio().requiereRegistroMedico())
@@ -284,6 +286,7 @@ public class Turno implements Facturable {
                     "El servicio no requiere registro médico.");
         }
 
+        exigirInicioDeAtencion();
         detalle.registrarResultado(diagnostico, tratamiento);
     }
 
@@ -408,6 +411,13 @@ public class Turno implements Facturable {
                         "El servicio " + servicio.getNombre()
                                 + " no admite la especie " + especie + ".");
             }
+        }
+    }
+
+    private void exigirInicioDeAtencion() {
+        if (LocalDateTime.now().isBefore(fechaHoraInicio)) {
+            throw new DatosInvalidosException(
+                    "La atención solo puede registrarse a partir de la fecha y hora de inicio del turno.");
         }
     }
 

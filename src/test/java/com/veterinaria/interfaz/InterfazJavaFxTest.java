@@ -20,6 +20,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+import static com.veterinaria.soporte.TurnosDePrueba.fijarInicio;
 
 @EnabledIfSystemProperty(named = "vet.ui.tests", matches = "true")
 class InterfazJavaFxTest {
@@ -126,11 +128,19 @@ class InterfazJavaFxTest {
                 contexto.turnos().confirmarTurno(turnoId);
             }
             if (i == 2) {
+                try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                        "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                        "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"));
+                        var em = fabrica.createEntityManager()) {
+                    em.getTransaction().begin();
+                    fijarInicio(em.find(Turno.class, turnoId), LocalDateTime.now().minusSeconds(1));
+                    em.getTransaction().commit();
+                }
                 contexto.turnos().marcarAtendido(turnoId);
             }
             if (i == 3) {
                 contexto.turnos().cancelarTurno(turnoId, LocalDateTime.now());
-            } else {
+            } else if (i != 2) {
                 turnosEsperados.add(contexto.turnos().consultarTurno(turnoId));
             }
         }
@@ -141,7 +151,7 @@ class InterfazJavaFxTest {
             TableView<Opcion<Turno>> tabla = (TableView<Opcion<Turno>>) tabla("agenda-inicio");
             return tabla;
         });
-        assertEquals(3, fx(() -> agenda.getItems().size()));
+        assertEquals(2, fx(() -> agenda.getItems().size()));
         for (int i = 0; i < turnosEsperados.size(); i++) {
             int indice = i;
             Turno turno = turnosEsperados.get(i);
@@ -369,6 +379,16 @@ class InterfazJavaFxTest {
         pulsar("confirmar-turno");
         esperarListo();
         seleccionarFila("tabla-turnos", 0);
+        assertTrue(fx(() -> control("resultado-turno", Button.class).isDisabled()));
+        assertTrue(fx(() -> control("atender-turno", Button.class).isDisabled()));
+        try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"))) {
+            transcurrirReserva(fabrica, opcion.id());
+        }
+        refrescar();
+        seleccionarFila("tabla-turnos", 0);
+        assertFalse(fx(() -> control("resultado-turno", Button.class).isDisabled()));
         pulsar("resultado-turno");
         textoArea("consulta-diagnostico", "Sin alteraciones");
         textoArea("consulta-tratamiento", "Control anual");
@@ -573,6 +593,46 @@ class InterfazJavaFxTest {
         assertTrue(fx(() -> tabla("catalogo-veterinarios").getItems().isEmpty()));
         assertTrue(fx(() -> tabla("catalogo-servicios").getItems().isEmpty()));
         assertTrue(fx(() -> tabla("catalogo-vacunas").getItems().isEmpty()));
+    }
+
+    @Test void habilitaLaAtencionAlLlegarLaHoraSinReseleccionarElTurno() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente("Ana", "Pérez", "123", "123456", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "TI-1", "Milo", Especie.PERRO,
+                "", LocalDate.now().minusYears(2));
+        Opcion<Servicio> consulta = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof ConsultaMedica).findFirst().orElseThrow();
+        Turno turno = contexto.turnos().registrarTurno(cliente.getId(), "TI-1",
+                contexto.catalogos().listarVeterinarios().get(0).id(),
+                List.of(new ServicioSolicitado(consulta.id(), null)), LocalDateTime.now().plusDays(1));
+        Long id = contexto.id(turno);
+        contexto.turnos().confirmarTurno(id);
+        try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"));
+                var em = fabrica.createEntityManager()) {
+            em.getTransaction().begin();
+            fijarInicio(em.find(Turno.class, id), LocalDateTime.now().plusSeconds(4));
+            em.getTransaction().commit();
+        }
+        refrescar();
+        pulsar("nav-turnos");
+        seleccionarFila("tabla-turnos", 0);
+        assertTrue(fx(() -> control("resultado-turno", Button.class).isDisabled()));
+        assertTrue(fx(() -> control("atender-turno", Button.class).isDisabled()));
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() < limite && fx(() -> control("resultado-turno", Button.class).isDisabled())) {
+            Thread.sleep(50);
+        }
+        assertFalse(fx(() -> control("resultado-turno", Button.class).isDisabled()));
+        assertFalse(fx(() -> control("atender-turno", Button.class).isDisabled()));
+        pulsar("resultado-turno");
+        textoArea("consulta-diagnostico", "Sin alteraciones");
+        pulsar("guardar-formulario");
+        esperarListo();
+        seleccionarFila("tabla-turnos", 0);
+        pulsar("atender-turno");
+        esperarListo();
+        assertEquals(EstadoTurno.ATENDIDO, contexto.turnos().consultarTurno(id).getEstado());
     }
 
     private void crearMascotaDesdeFormulario(String ficha, String nombre) throws Exception {

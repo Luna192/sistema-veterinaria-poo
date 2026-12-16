@@ -86,8 +86,8 @@ class InicializadorDatosDemostracionTest {
                 .collect(Collectors.groupingBy(Turno::getEstado,
                         () -> new EnumMap<>(EstadoTurno.class), Collectors.counting()));
         assertEquals(2L, estados.get(EstadoTurno.PENDIENTE));
-        assertEquals(2L, estados.get(EstadoTurno.CONFIRMADO));
-        assertEquals(1L, estados.get(EstadoTurno.ATENDIDO));
+        assertEquals(3L, estados.get(EstadoTurno.CONFIRMADO));
+        assertEquals(0L, estados.getOrDefault(EstadoTurno.ATENDIDO, 0L));
         assertEquals(1L, estados.get(EstadoTurno.CANCELADO));
 
         Map<String, String> propietariosPorFicha = clientes.stream()
