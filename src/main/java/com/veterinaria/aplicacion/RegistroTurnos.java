@@ -163,10 +163,7 @@ public class RegistroTurnos {
                 LocalDateTime fin =
                         inicio.plusMinutes(detalle.getDuracionMinutos());
 
-                if (!inicio.toLocalDate().equals(fin.toLocalDate())) {
-                    throw new DatosInvalidosException(
-                            "El ingreso y la salida de guardería deben ser el mismo día.");
-                }
+                HorarioGuarderia.calcularDuracion(inicio, fin);
 
                 int ocupacionMaxima = calcularOcupacionMaxima(
                         guarderia, inicio, fin);

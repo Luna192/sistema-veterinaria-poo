@@ -18,13 +18,13 @@ import java.time.LocalDate;
 public class AplicacionVacuna {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)  // Identificador único de la aplicación de vacuna
     private Long id;
 
-    @Column(name = "fecha_aplicacion", nullable = false)
+    @Column(name = "fecha_aplicacion", nullable = false) // Fecha en la que se aplicó la vacuna
     private LocalDate fechaAplicacion;
 
-    @Column(name = "fecha_proxima_dosis", nullable = false)
+    @Column(name = "fecha_proxima_dosis", nullable = false) // Fecha en la que debe aplicarse la próxima dosis
     private LocalDate fechaProximaDosis;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -117,7 +117,7 @@ public class AplicacionVacuna {
         return veterinario;
     }
 
-    public boolean estaVigente(LocalDate fechaActual) {
+    public boolean estaVigente(LocalDate fechaActual) {  // Verifica si la vacuna está vigente en la fecha actual
         if (fechaActual == null) {
             throw new DatosInvalidosException(
                 "La fecha de consulta es obligatoria."

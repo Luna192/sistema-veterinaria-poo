@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import com.veterinaria.modelo.excepciones.DatosInvalidosException;
+import static com.veterinaria.soporte.TurnosDePrueba.fijarInicio;
 
 class TurnoVacunacionTest {
 
@@ -36,6 +37,7 @@ class TurnoVacunacionTest {
 
         turno.confirmar();
 
+        fijarInicio(turno, LocalDateTime.now().minusSeconds(1));
         AplicacionVacuna aplicacion = turno.registrarVacunacion(
             detalle,
             vacuna,
@@ -113,6 +115,32 @@ class TurnoVacunacionTest {
     assertTrue(detalle.getAplicacionVacuna().isEmpty());
     assertEquals(EstadoTurno.CONFIRMADO, turno.getEstado());
     
+    }
+
+    @Test
+    void rechazaAplicacionAntesDelInicioSinVincularNiCambiarEstado() {
+        for (LocalDateTime inicio : List.of(
+                LocalDate.now().plusDays(1).atTime(10, 0),
+                LocalDateTime.now().plusMinutes(5))) {
+            Cliente cliente = new Cliente("Ana", "Pérez", "123", "123456", "");
+            Mascota mascota = cliente.registrarMascota("F-1", "Milo", Especie.PERRO,
+                    "", LocalDate.now().minusYears(3));
+            Vacuna vacuna = new Vacuna("Antirrábica", "Rabia", 12);
+            DetalleTurno detalle = new DetalleTurno(
+                    new Vacunacion("Vacunación", new BigDecimal("15000"), 15));
+            Turno turno = new Turno(mascota, new Veterinario("MAT-123", "Laura", "Sosa"),
+                    List.of(detalle), inicio);
+            turno.confirmar();
+            DatosInvalidosException error = assertThrows(DatosInvalidosException.class,
+                    () -> turno.registrarVacunacion(detalle, vacuna, LocalDate.now(), Optional.empty()));
+            assertTrue(error.getMessage().contains("fecha y hora de inicio"));
+            assertTrue(detalle.getAplicacionVacuna().isEmpty());
+            assertEquals(EstadoTurno.CONFIRMADO, turno.getEstado());
+            fijarInicio(turno, LocalDateTime.now().minusSeconds(1));
+            AplicacionVacuna nueva = assertDoesNotThrow(() -> turno.registrarVacunacion(
+                    detalle, vacuna, LocalDate.now(), Optional.empty()));
+            assertSame(nueva, detalle.getAplicacionVacuna().orElseThrow());
+        }
     }
 
 }

@@ -307,6 +307,58 @@ class AltaTurnosTest {
         }
     }
 
+    @Test
+    void conservaLaEstadiaCompletaHastaElCierreAlReabrirLaBase() {
+        LocalDate fecha = LocalDate.now().plusDays(3);
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            Datos datos = prepararDatos(fabrica);
+            ServicioTurnos servicio = new ServicioTurnos(fabrica);
+            servicio.registrarTurno(datos.clienteId(), "F-1", null,
+                    List.of(new ServicioSolicitado(datos.guarderiaId(), 780)), fecha.atTime(8, 0));
+            servicio.registrarTurno(datos.clienteId(), "F-2", null,
+                    List.of(new ServicioSolicitado(datos.guarderiaId(), 1)), fecha.atTime(20, 59));
+        }
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            List<Turno> turnos = new ServicioTurnos(fabrica).listarTurnos();
+            assertEquals(2, turnos.size());
+            for (Turno turno : turnos) {
+                assertEquals(fecha.atTime(21, 0), turno.calcularFechaHoraFin());
+                assertEquals(0, new BigDecimal("15000").compareTo(turno.calcularImporte()));
+                assertTrue(turno.getVeterinario().isEmpty());
+            }
+            assertEquals(List.of(780, 1), turnos.stream().map(Turno::calcularDuracionTotal).toList());
+        }
+    }
+
+    @Test
+    void rechazaHorariosInvalidosDesdeLaBaseYPermiteOtraReserva() {
+        LocalDate fecha = LocalDate.now().plusDays(3);
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            Datos datos = prepararDatos(fabrica);
+            ServicioTurnos servicio = new ServicioTurnos(fabrica);
+            assertThrows(DatosInvalidosException.class, () -> servicio.registrarTurno(
+                    datos.clienteId(), "F-1", null,
+                    List.of(new ServicioSolicitado(datos.guarderiaId(), 120)), fecha.atTime(7, 59)));
+            assertThrows(DatosInvalidosException.class, () -> servicio.registrarTurno(
+                    datos.clienteId(), "F-1", null,
+                    List.of(new ServicioSolicitado(datos.guarderiaId(), 61)), fecha.atTime(20, 0)));
+            // Se valida el comienzo real de la guardería, después de la consulta.
+            assertThrows(DatosInvalidosException.class, () -> servicio.registrarTurno(
+                    datos.clienteId(), "F-1", datos.veterinarioId(),
+                    List.of(new ServicioSolicitado(datos.consultaId(), null),
+                            new ServicioSolicitado(datos.guarderiaId(), 60)), fecha.atTime(19, 31)));
+            assertTrue(servicio.listarTurnos().isEmpty());
+            servicio.registrarTurno(datos.clienteId(), "F-1", datos.veterinarioId(),
+                    List.of(new ServicioSolicitado(datos.consultaId(), null),
+                            new ServicioSolicitado(datos.guarderiaId(), 60)), fecha.atTime(19, 30));
+        }
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            Turno turno = new ServicioTurnos(fabrica).listarTurnos().get(0);
+            assertEquals(fecha.atTime(20, 0), turno.calcularInicioDetalle(turno.getDetalles().get(1)));
+            assertEquals(fecha.atTime(21, 0), turno.calcularFechaHoraFin());
+        }
+    }
+
     private Datos prepararDatos(EntityManagerFactory fabrica) {
         try (EntityManager em = fabrica.createEntityManager()) {
             em.getTransaction().begin();

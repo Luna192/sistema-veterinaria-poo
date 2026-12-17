@@ -3,6 +3,7 @@ package com.veterinaria.aplicacion;
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.Especie;
+import com.veterinaria.modelo.EstadoTurno;
 import com.veterinaria.modelo.Peluqueria;
 import com.veterinaria.modelo.Turno;
 import com.veterinaria.modelo.Vacuna;
@@ -21,11 +22,44 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
 
 class ServicioVacunacionesTest {
 
     @TempDir
     Path carpetaTemporal;
+
+    @Test
+    void rechazaVacunacionAnticipadaSinPersistirYPermiteRegistrarSinTurno() {
+        Datos datos;
+        Long turnoId;
+        LocalDate hoy = LocalDate.now();
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            datos = prepararDatos(fabrica);
+            turnoId = crearTurno(fabrica, datos, true);
+            ServicioVacunaciones servicio = new ServicioVacunaciones(fabrica);
+            DatosInvalidosException error = assertThrows(DatosInvalidosException.class,
+                    () -> servicio.registrarConTurno(turnoId, 1, datos.vacunaA(), hoy));
+            assertTrue(error.getMessage().contains("fecha y hora de inicio"));
+            assertTrue(servicio.listarAplicaciones().isEmpty());
+        }
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            ServicioVacunaciones servicio = new ServicioVacunaciones(fabrica);
+            assertTrue(servicio.consultarAplicaciones(datos.clienteId(), "F-1").isEmpty());
+            Turno turno = new ServicioTurnos(fabrica).consultarTurno(turnoId);
+            assertEquals(EstadoTurno.CONFIRMADO, turno.getEstado());
+            assertTrue(turno.getDetalles().get(1).getAplicacionVacuna().isEmpty());
+            AplicacionVacuna directa = servicio.registrarSinTurno(datos.clienteId(), "F-1",
+                    datos.vacunaA(), datos.veterinarioId(), hoy);
+            assertEquals(hoy, directa.getFechaAplicacion());
+            assertEquals(1, servicio.consultarAplicaciones(datos.clienteId(), "F-1").size());
+            assertTrue(new ServicioTurnos(fabrica).consultarTurno(turnoId)
+                    .getDetalles().get(1).getAplicacionVacuna().isEmpty());
+        }
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            assertEquals(1, new ServicioVacunaciones(fabrica).listarAplicaciones().size());
+        }
+    }
 
     @Test
     void registraSinTurnoYConsultaSoloLasAplicacionesDeLaMascota() {
@@ -83,6 +117,7 @@ class ServicioVacunacionesTest {
                             turnoId, 1, datos.vacunaA(), hoy));
 
             new ServicioTurnos(fabrica).confirmarTurno(turnoId);
+            transcurrirReserva(fabrica, turnoId);
 
             assertThrows(
                     DatosInvalidosException.class,
@@ -191,6 +226,7 @@ class ServicioVacunacionesTest {
 
             Long turnoId = crearTurno(fabrica, datos, true);
 
+            transcurrirReserva(fabrica, turnoId);
             new ServicioVacunaciones(fabrica).registrarConTurno(
                     turnoId, 1, datos.vacunaA(), hoy);
         }
@@ -231,6 +267,7 @@ class ServicioVacunacionesTest {
 
             ServicioVacunaciones servicio = new ServicioVacunaciones(fabrica);
 
+            transcurrirReserva(fabrica, turnoId);
             servicio.registrarConTurno(
                     turnoId, 1, datos.vacunaA(), hoy);
 

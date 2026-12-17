@@ -81,6 +81,7 @@
 - **RN-VAC-14. Importe con turno:** cuando una aplicación está vinculada a un turno, se asocia al detalle de vacunación correspondiente. Ese detalle conserva el precio histórico y lo incluye en el importe del turno.
 - **RN-VAC-15. Sin pagos independientes:** no existe actualmente un mecanismo de registro o gestión de pagos independientes.
 - **RN-VAC-16. Alerta de vencimiento:** la alerta de próximo vencimiento utiliza 30 días por defecto y puede configurarse.
+- **RN-VAC-17. Inicio del turno:** una vacunación asociada a un turno solo puede registrarse a partir de su fecha y hora de inicio, con el turno confirmado. El registro directo sin turno conserva sus propias validaciones de mascota, vacuna, veterinario y fecha de aplicación.
 
 ## 7. Guardería
 
@@ -93,3 +94,5 @@
 - **RN-GUA-07. Intervalos contiguos:** si una estadía termina exactamente cuando comienza otra, pueden utilizar el mismo lugar.
 - **RN-GUA-08. Control de cupo:** el cupo se controla por horarios, no por cantidad total de mascotas recibidas durante el día.
 - **RN-GUA-09. Exclusividad durante la estadía:** mientras una mascota se encuentra en guardería, no puede recibir otros servicios durante ese intervalo de estadía.
+- **RN-GUA-10. Horario de estadía:** el ingreso y el retiro deben ocurrir el mismo día, dentro del horario de 08:00 a 21:00. Se permite el retiro exactamente a las 21:00. La estadía debe tener una duración positiva.
+- **RN-GUA-11. Duración de la reserva:** el usuario selecciona la hora de retiro y el sistema calcula los minutos de estadía a partir del ingreso. Si hay servicios anteriores en el turno, la guardería comienza cuando estos terminan. El formulario muestra la duración en horas y minutos; si se modifica el inicio o el orden, conserva el retiro elegido y vuelve a calcular la duración, rechazando intervalos inválidos.

@@ -721,6 +721,16 @@ class InterfazJavaFxTest {
         refrescar();
         pulsar("nav-turnos");
         seleccionarFila("tabla-turnos", 0);
+        pulsarAccionTurno("Sol", "detalle-turno");
+        assertFalse(fx(() -> accionTurnoVisible("vacuna-turno")));
+        cerrarDialogo();
+        try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"))) {
+            transcurrirReserva(fabrica, id);
+        }
+        refrescar();
+        seleccionarFila("tabla-turnos", 0);
         pulsar("vacuna-turno");
         assertTrue(fx(() -> control("vacunacion-mascota", ComboBox.class).isDisabled()));
         assertTrue(fx(() -> control("vacunacion-veterinario", ComboBox.class).isDisabled()));
@@ -731,6 +741,94 @@ class InterfazJavaFxTest {
         AplicacionVacuna vinculada = contexto.turnos().consultarTurno(id).getDetalles().get(0).getAplicacionVacuna().orElseThrow();
         assertEquals("V-02", vinculada.getMascota().getNumeroFicha());
         assertEquals(veterinarioId, contexto.id(vinculada.getVeterinario()));
+    }
+
+    @Test void seleccionaIngresoYRetiroYCalculaLaEstadiaSinPedirMinutos() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente("Ana", "Pérez", "123", "123456", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "HG-1", "Milo", Especie.PERRO, "",
+                LocalDate.now().minusYears(3));
+        refrescar();
+        pulsar("nav-turnos");
+        pulsar("nuevo-turno");
+        seleccionarPrimero("turno-mascota");
+        seleccionarHora(9, 0);
+        seleccionarServicio(Guarderia.class);
+        assertTrue(fx(() -> control("turno-duracion-guarderia", Label.class).isVisible()));
+        assertEquals(8, fx(() -> ((SpinnerValueFactory.IntegerSpinnerValueFactory)
+                control("turno-hora-horas", Spinner.class).getValueFactory()).getMin()));
+        assertEquals(20, fx(() -> ((SpinnerValueFactory.IntegerSpinnerValueFactory)
+                control("turno-hora-horas", Spinner.class).getValueFactory()).getMax()));
+        seleccionarRetiroGuarderia(9, 0);
+        pulsar("turno-agregar-servicio");
+        assertEquals(0, fx(() -> control("turno-prestaciones", ListView.class).getItems().size()));
+        assertTrue(fx(() -> control("turno-error-servicio", Label.class).getText().contains("posterior al ingreso")));
+        seleccionarRetiroGuarderia(14, 0);
+        assertEquals("Estadía: 5 h", fx(() -> control("turno-duracion-guarderia", Label.class).getText()));
+        pulsar("turno-agregar-servicio");
+        seleccionarHora(10, 0);
+        assertEquals("Estadía: 4 h", fx(() -> control("turno-duracion-guarderia", Label.class).getText()));
+        assertEquals(14, fx(() -> control("turno-retiro-guarderia-horas", Spinner.class).getValue()));
+        // El retiro se puede corregir después de agregar el servicio y se refleja al guardar.
+        seleccionarRetiroGuarderia(21, 45);
+        assertEquals(0, fx(() -> control("turno-retiro-guarderia-minutos", Spinner.class).getValue()));
+        seleccionarRetiroGuarderia(14, 30);
+        seleccionarHora(20, 0);
+        pulsar("guardar-formulario");
+        esperarListo();
+        assertTrue(contexto.turnos().listarTurnos().isEmpty());
+        assertTrue(fx(() -> existe("turno-mascota")), "El formulario se conserva para corregir el retiro.");
+        seleccionarHora(7, 0);
+        assertEquals(8, fx(() -> control("turno-hora-horas", Spinner.class).getValue()));
+        seleccionarHora(10, 0);
+        assertEquals("Estadía: 4 h 30 min", fx(() -> control("turno-duracion-guarderia", Label.class).getText()));
+        assertTrue(fx(() -> control("turno-resumen", TextArea.class).getText().contains("14:30")));
+        assertFalse(fx(() -> control("turno-resumen", TextArea.class).getText().contains("270 min")));
+        capturar(dialogStage(), "guarderia-ingreso-retiro");
+        pulsar("guardar-formulario");
+        esperarListo();
+        Turno guardado = contexto.turnos().listarTurnos().get(0);
+        assertEquals(270, guardado.getDetalles().get(0).getDuracionMinutos());
+        assertEquals(guardado.getFechaHoraInicio().toLocalDate().atTime(14, 30), guardado.calcularFechaHoraFin());
+        assertTrue(guardado.getVeterinario().isEmpty());
+        assertTrue(fx(() -> textoCelda("tabla-turnos", 0, 0).contains("4 h 30 min")));
+    }
+
+    @Test void calculaElIngresoTrasLaConsultaYConservaElRetiroAlReordenar() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente("Ana", "Pérez", "123", "123456", "");
+        for (int i = 1; i <= 2; i++) contexto.clientes().registrarMascota(cliente.getId(), "HG-" + i,
+                "Mascota " + i, Especie.PERRO, "", LocalDate.now().minusYears(3));
+        refrescar();
+        pulsar("nav-turnos");
+        pulsar("nuevo-turno");
+        seleccionar("turno-mascota", o -> o.toString().contains("(HG-1)"));
+        seleccionarHora(9, 0);
+        seleccionarServicio(ConsultaMedica.class);
+        pulsar("turno-agregar-servicio");
+        seleccionarServicio(Guarderia.class);
+        seleccionarRetiroGuarderia(14, 0);
+        assertTrue(fx(() -> control("turno-ingreso-guarderia", Label.class).getText().contains("09:30")));
+        assertEquals("Estadía: 4 h 30 min", fx(() -> control("turno-duracion-guarderia", Label.class).getText()));
+        pulsar("turno-agregar-servicio");
+        pulsar("turno-subir-servicio");
+        assertTrue(fx(() -> control("turno-ingreso-guarderia", Label.class).getText().contains("09:00")));
+        assertEquals("Estadía: 5 h", fx(() -> control("turno-duracion-guarderia", Label.class).getText()));
+        pulsar("turno-bajar-servicio");
+        assertTrue(fx(() -> control("turno-ingreso-guarderia", Label.class).getText().contains("09:30")));
+        assertEquals(14, fx(() -> control("turno-retiro-guarderia-horas", Spinner.class).getValue()));
+        seleccionarPrimero("turno-veterinario");
+        capturar(dialogStage(), "consulta-y-guarderia");
+        pulsar("guardar-formulario");
+        esperarListo();
+        Turno turno = contexto.turnos().listarTurnos().get(0);
+        assertEquals(270, turno.getDetalles().get(1).getDuracionMinutos());
+        assertEquals(300, turno.calcularDuracionTotal());
+        assertEquals(turno.getFechaHoraInicio().toLocalDate().atTime(14, 0), turno.calcularFechaHoraFin());
+        Opcion<Servicio> consulta = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof ConsultaMedica).findFirst().orElseThrow();
+        assertDoesNotThrow(() -> contexto.turnos().registrarTurno(cliente.getId(), "HG-2",
+                contexto.id(turno.getVeterinario().orElseThrow()),
+                List.of(new ServicioSolicitado(consulta.id(), null)), turno.getFechaHoraInicio().plusMinutes(30)),
+                "La guardería no debe ocupar el tiempo del veterinario.");
     }
 
     @Test void consultaMascotasInactivasYUsaDisponibilidadRealDeGuarderia() throws Exception {
@@ -749,16 +847,17 @@ class InterfazJavaFxTest {
         pulsar("nav-turnos");
         pulsar("nuevo-turno");
         seleccionar("turno-mascota", o -> o.toString().contains("(G-10)"));
-        seleccionarServicio(Guarderia.class);
-        fx(() -> { control("turno-duracion-guarderia", Spinner.class).getValueFactory().setValue(60); return null; });
-        pulsar("turno-agregar-servicio");
         fx(() -> { control("turno-fecha", DatePicker.class).setValue(dia); return null; });
         seleccionarHora(14, 0);
+        seleccionarServicio(Guarderia.class);
+        seleccionarRetiroGuarderia(15, 0);
+        pulsar("turno-agregar-servicio");
         pulsar("guardar-formulario");
         esperarListo();
         assertTrue(fx(() -> existe("turno-mascota")));
         assertEquals(10, contexto.turnos().listarTurnos().size());
         seleccionarHora(15, 0);
+        seleccionarRetiroGuarderia(16, 0);
         pulsar("guardar-formulario");
         esperarListo();
         assertEquals(11, contexto.turnos().listarTurnos().size(), "Un intervalo contiguo debe reutilizar el cupo.");
@@ -1078,6 +1177,43 @@ class InterfazJavaFxTest {
         assertEquals(EstadoTurno.ATENDIDO, contexto.turnos().consultarTurno(id).getEstado());
     }
 
+    @Test void habilitaVacunacionConTurnoAlLlegarLaHoraDeInicio() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente("Ana", "Pérez", "123", "123456", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "VI-1", "Milo", Especie.PERRO,
+                "", LocalDate.now().minusYears(2));
+        Opcion<Servicio> vacunacion = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof Vacunacion).findFirst().orElseThrow();
+        Turno turno = contexto.turnos().registrarTurno(cliente.getId(), "VI-1",
+                contexto.catalogos().listarVeterinarios().get(0).id(),
+                List.of(new ServicioSolicitado(vacunacion.id(), null)), LocalDateTime.now().plusDays(1));
+        Long id = contexto.id(turno);
+        contexto.turnos().confirmarTurno(id);
+        try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"));
+                var em = fabrica.createEntityManager()) {
+            em.getTransaction().begin();
+            fijarInicio(em.find(Turno.class, id), LocalDateTime.now().plusSeconds(4));
+            em.getTransaction().commit();
+        }
+        refrescar();
+        pulsar("nav-turnos");
+        seleccionarFila("tabla-turnos", 0);
+        pulsarAccionTurno("Milo", "detalle-turno");
+        assertFalse(fx(() -> accionTurnoVisible("vacuna-turno")));
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() < limite && !fx(() -> accionTurnoVisible("vacuna-turno"))) {
+            Thread.sleep(50);
+        }
+        assertTrue(fx(() -> accionTurnoVisible("vacuna-turno")));
+        pulsar("vacuna-turno");
+        seleccionarPrimero("vacunacion-vacuna");
+        pulsar("guardar-formulario");
+        esperarListo();
+        assertEquals(1, contexto.vacunaciones().listarAplicaciones().size());
+        assertTrue(contexto.turnos().consultarTurno(id).getDetalles().get(0).getAplicacionVacuna().isPresent());
+    }
+
     private void crearMascotaDesdeFormulario(String ficha, String nombre) throws Exception {
         pulsar("nueva-mascota");
         seleccionarPrimero("mascota-propietario");
@@ -1286,6 +1422,14 @@ class InterfazJavaFxTest {
         fx(() -> {
             control("turno-hora-horas", Spinner.class).getValueFactory().setValue(horas);
             control("turno-hora-minutos", Spinner.class).getValueFactory().setValue(minutos);
+            return null;
+        });
+    }
+
+    private void seleccionarRetiroGuarderia(int horas, int minutos) throws Exception {
+        fx(() -> {
+            control("turno-retiro-guarderia-horas", Spinner.class).getValueFactory().setValue(horas);
+            control("turno-retiro-guarderia-minutos", Spinner.class).getValueFactory().setValue(minutos);
             return null;
         });
     }
