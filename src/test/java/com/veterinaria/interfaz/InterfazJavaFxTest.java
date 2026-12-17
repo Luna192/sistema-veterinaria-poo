@@ -11,10 +11,14 @@ import java.util.concurrent.*;
 import java.util.function.*;
 import javax.imageio.ImageIO;
 import javafx.application.Platform;
+import javafx.event.Event;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Bounds;
 import javafx.scene.*;
 import javafx.scene.control.*;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.FlowPane;
 import javafx.stage.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -327,6 +331,107 @@ class InterfazJavaFxTest {
         assertEquals(EstadoTurno.CONFIRMADO, turnos.stream()
                 .filter(t -> t.getMascota().getNumeroFicha().equals("TUR-02"))
                 .findFirst().orElseThrow().getEstado());
+    }
+
+    @Test void filtrosDeTurnosSeReorganizanAlReducirLaVentana() throws Exception {
+        pulsar("nav-turnos");
+        long filas = fx(() -> {
+            ventana.setWidth(1000);
+            ventana.setHeight(680);
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            return control("filtros-turnos", FlowPane.class).getChildren().stream()
+                    .map(n -> Math.round(n.getLayoutY()))
+                    .distinct()
+                    .count();
+        });
+
+        assertTrue(filas > 1, "Los filtros deben ocupar más de una fila si falta ancho.");
+        capturar("turnos-1000");
+    }
+
+    @Test void distribucionDelHistorialSeAdaptaAlAnchoDeLaVentana() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "Mara", "Gómez", "30123456", "3764000000", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "LAY-01", "Lila",
+                Especie.GATO, "Siamés", LocalDate.now().minusYears(3));
+        refrescar();
+        pulsar("nav-historial");
+
+        for (double[] dimensiones : List.of(
+                new double[] {1280, 820}, new double[] {1000, 680})) {
+            List<Boolean> distribucion = fx(() -> {
+                ventana.setWidth(dimensiones[0]);
+                ventana.setHeight(dimensiones[1]);
+                Parent raiz = ventana.getScene().getRoot();
+                raiz.applyCss();
+                raiz.layout();
+                Node lateral = raiz.lookup(".sidebar");
+                Node centro = control("contenido", Node.class);
+                Bounds limitesLateral = lateral.localToScene(lateral.getBoundsInLocal());
+                Bounds limitesCentro = centro.localToScene(centro.getBoundsInLocal());
+                ComboBox<?> selector = control("historial-mascota", ComboBox.class);
+                Label etiquetaMascota = (Label) selector.getParent().lookup(".field-label");
+                FlowPane ficha = (FlowPane) control("historial-ficha", Parent.class)
+                        .lookup(".medical-patient-card");
+                ficha.applyCss();
+                ficha.layout();
+                return List.of(
+                        limitesLateral.getMaxX() <= limitesCentro.getMinX() + 1,
+                        etiquetaMascota.getWidth() >= 60,
+                        flujoSinDesbordes(ficha));
+            });
+            assertTrue(distribucion.get(0),
+                    "El contenido central no debe superponerse al panel lateral.");
+            assertTrue(distribucion.get(1),
+                    "La etiqueta del selector debe conservar un ancho legible.");
+            assertTrue(distribucion.get(2),
+                    "Los datos del paciente y propietario deben reubicarse sin desbordarse.");
+            capturar("historial-" + (int) dimensiones[0]);
+        }
+    }
+
+    @Test void formulariosSeDimensionanAlContenidoYNuevoTurnoPermiteDesplazamiento()
+            throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "Julia", "López", "30123457", "3764000000", "julia@example.com");
+        contexto.clientes().registrarMascota(cliente.getId(), "FORM-01", "Milo",
+                Especie.PERRO, "Mestizo", LocalDate.now().minusYears(2));
+        refrescar();
+        fx(() -> {
+            ventana.setWidth(1000);
+            ventana.setHeight(680);
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            return null;
+        });
+        pulsar("nav-clientes");
+        fx(() -> {
+            control("clientes-pestanas", TabPane.class).getSelectionModel().select(1);
+            tabla("tabla-clientes").getSelectionModel().selectFirst();
+            return null;
+        });
+        pulsar("editar-cliente");
+        double[] formularioCorto = fx(() -> medidasFormulario(false));
+        capturar(fx(this::dialogStage), "formulario-corto-1000");
+        cerrarDialogo();
+
+        pulsar("nav-turnos");
+        pulsar("nuevo-turno");
+        double[] formularioLargo = fx(() -> medidasFormulario(true));
+        capturar(fx(this::dialogStage), "nuevo-turno-1000");
+        cerrarDialogo();
+
+        assertTrue(formularioCorto[0] < formularioLargo[0],
+                "El formulario corto debe ocupar menos alto que Nuevo turno.");
+        assertTrue(formularioLargo[1] > formularioLargo[2],
+                "Nuevo turno debe poder desplazarse verticalmente.");
+        assertTrue(formularioLargo[3] > 0,
+                "La rueda debe desplazar el contenido de Nuevo turno.");
+        assertEquals(1, formularioCorto[4],
+                "Guardar y Cancelar deben permanecer accesibles fuera del scroll.");
+        assertEquals(1, formularioLargo[4],
+                "Guardar y Cancelar deben permanecer accesibles fuera del scroll.");
     }
 
     @Test void registraCorrigeAtiendeYSeparaElHistorialPorMascota() throws Exception {
@@ -756,6 +861,58 @@ class InterfazJavaFxTest {
         throw new AssertionError("No se encontró el control " + id);
     }
 
+    private Stage dialogStage() {
+        return Window.getWindows().stream()
+                .filter(w -> w != ventana && w.isShowing())
+                .filter(Stage.class::isInstance)
+                .map(Stage.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No se encontró el diálogo abierto."));
+    }
+
+    private double[] medidasFormulario(boolean desplazarConRueda) {
+        Stage stage = dialogStage();
+        DialogPane panel = (DialogPane) stage.getScene().getRoot();
+        panel.applyCss();
+        panel.layout();
+        ScrollPane scroll = (ScrollPane) panel.lookup(".scroll-pane");
+        scroll.applyCss();
+        scroll.layout();
+        double alturaContenido = scroll.getContent()
+                .prefHeight(scroll.getViewportBounds().getWidth());
+        double alturaViewport = scroll.getViewportBounds().getHeight();
+        Button guardar = (Button) panel.lookup("#guardar-formulario");
+        Button cancelar = (Button) panel.lookupButton(ButtonType.CANCEL);
+        boolean accionesExternas = guardar != null && guardar.isVisible() && guardar.isManaged()
+                && cancelar.isVisible() && cancelar.isManaged()
+                && scroll.getContent().lookup("#guardar-formulario") == null;
+        if (desplazarConRueda) {
+            scroll.setVvalue(0);
+            Event.fireEvent(scroll, new ScrollEvent(ScrollEvent.SCROLL,
+                    0, 0, 0, 0, false, false, false, false, false, false,
+                    0, -120, 0, -120,
+                    ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                    ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+        }
+        return new double[] {stage.getHeight(), alturaContenido, alturaViewport,
+                scroll.getVvalue(), accionesExternas ? 1 : 0};
+    }
+
+    private boolean flujoSinDesbordes(FlowPane flujo) {
+        flujo.layout();
+        List<Bounds> limites = flujo.getChildren().stream()
+                .map(Node::getBoundsInParent)
+                .toList();
+        for (int i = 0; i < limites.size(); i++) {
+            Bounds actual = limites.get(i);
+            if (actual.getMinX() < 0 || actual.getMaxX() > flujo.getWidth() + 1) return false;
+            for (int j = i + 1; j < limites.size(); j++) {
+                if (actual.intersects(limites.get(j))) return false;
+            }
+        }
+        return flujo.getWidth() > 0;
+    }
+
     private String textosHistorial() {
         return control("historial-eventos", Parent.class).lookupAll(".label").stream()
                 .map(n -> ((Label) n).getText()).collect(java.util.stream.Collectors.joining(" "));
@@ -778,12 +935,16 @@ class InterfazJavaFxTest {
     }
 
     private void capturar(String nombre) throws Exception {
+        capturar(ventana, nombre);
+    }
+
+    private void capturar(Window objetivo, String nombre) throws Exception {
         String ruta = System.getProperty("vet.ui.capturas");
         if (ruta == null) return;
         fx(() -> {
-            ventana.getScene().getRoot().applyCss();
-            ventana.getScene().getRoot().layout();
-            WritableImage imagen = ventana.getScene().snapshot(null);
+            objetivo.getScene().getRoot().applyCss();
+            objetivo.getScene().getRoot().layout();
+            WritableImage imagen = objetivo.getScene().snapshot(null);
             BufferedImage copia = new BufferedImage((int) imagen.getWidth(), (int) imagen.getHeight(), BufferedImage.TYPE_INT_ARGB);
             for (int y = 0; y < copia.getHeight(); y++) for (int x = 0; x < copia.getWidth(); x++)
                 copia.setRGB(x, y, imagen.getPixelReader().getArgb(x, y));

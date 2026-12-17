@@ -50,6 +50,7 @@ public final class ClientesController {
             {
                 insignia.getStyleClass().add("client-status-badge");
                 setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+                setAlignment(Pos.CENTER);
             }
 
             @Override
@@ -117,7 +118,8 @@ public final class ClientesController {
 
         TextField buscarMascotas = texto("buscar-mascotas", "");
         buscarMascotas.setPromptText("Buscar por mascota, ficha, raza o propietario…");
-        HBox.setHgrow(buscarMascotas, Priority.ALWAYS);
+        buscarMascotas.setPrefWidth(300);
+        buscarMascotas.setMaxWidth(360);
         ComboBox<String> estado = combo(
                 "estado-mascotas", List.of("Todas", "Activas", "Inactivas"));
         estado.setValue("Todas");
@@ -240,8 +242,8 @@ public final class ClientesController {
         buscarCliente.textProperty().addListener((o, anterior, nuevo) -> filtrarClientes.run());
 
         Tab pestanaMascotas = new Tab("Mascotas", tarjeta(
-                fila(buscarMascotas, estado),
-                fila(textoFiltroCliente, limpiarFiltroCliente),
+                filaFlexible(buscarMascotas, estado),
+                filaFlexible(textoFiltroCliente, limpiarFiltroCliente),
                 mascotas));
         pestanaMascotas.setId("tab-mascotas");
         Tab pestanaClientes = new Tab("Clientes");
@@ -275,10 +277,11 @@ public final class ClientesController {
             agregarMascotaCliente.setDisable(sinSeleccion);
         });
         pestanaClientes.setContent(tarjeta(
-                fila(buscarCliente),
+                filaFlexible(buscarCliente),
                 clientes,
-                fila(editarCliente, verMascotasCliente, agregarMascotaCliente)));
-        HBox.setHgrow(buscarCliente, Priority.ALWAYS);
+                filaFlexible(editarCliente, verMascotasCliente, agregarMascotaCliente)));
+        buscarCliente.setPrefWidth(340);
+        buscarCliente.setMaxWidth(420);
 
         long mascotasActivas = registrosMascotas.stream()
                 .filter(f -> f.mascota().estaActiva()).count();
@@ -300,7 +303,7 @@ public final class ClientesController {
 
         return pagina("Clientes y mascotas",
                 "Consultá fichas clínicas, propietarios asociados y estado de cada paciente.",
-                fila(primario("Registrar cliente", "nuevo-cliente", this::nuevoCliente),
+                filaFlexible(primario("Registrar cliente", "nuevo-cliente", this::nuevoCliente),
                         boton("Agregar mascota", "nueva-mascota", this::nuevaMascota)),
                 resumen,
                 pestanas);
@@ -324,6 +327,7 @@ public final class ClientesController {
         apellido.setDisable(edicion);
         dni.setDisable(edicion);
         TextField telefono = texto("cliente-telefono", edicion ? cliente.getTelefono().orElse("") : "");
+        telefono.setPromptText("Ej.: 376 412-3456");
         TextField email = texto("cliente-email", edicion ? cliente.getEmail().orElse("") : "");
         formulario.campo("Nombre *", nombre);
         formulario.campo("Apellido *", apellido);
@@ -382,6 +386,7 @@ public final class ClientesController {
         TextField raza = texto("mascota-raza", edicion ? mascota.getRaza().orElse("") : "");
         DatePicker nacimiento = new DatePicker(edicion ? mascota.getFechaNacimiento() : null);
         nacimiento.setId("mascota-nacimiento");
+        nacimiento.setPromptText("dd/mm/aaaa");
         nacimiento.setDayCellFactory(control -> new DateCell() {
             @Override
             public void updateItem(LocalDate fecha, boolean vacia) {

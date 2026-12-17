@@ -39,7 +39,10 @@ public final class TurnosController {
         tabla.getColumns().add(columna("Propietario", o -> propietario(o.valor())));
         tabla.getColumns().add(columna("Servicios", o -> servicios(o.valor())));
         tabla.getColumns().add(columna("Veterinario", o -> veterinario(o.valor())));
-        tabla.getColumns().add(columna("Total fijo", o -> dinero(o.valor().calcularImporte())));
+        TableColumn<Opcion<Turno>, String> total =
+                columna("Total fijo", o -> dinero(o.valor().calcularImporte()));
+        total.setStyle("-fx-alignment: CENTER-RIGHT;");
+        tabla.getColumns().add(total);
         TableColumn<Opcion<Turno>, String> columnaEstado =
                 columna("Estado", o -> o.valor().getEstado().name());
         columnaEstado.setCellFactory(columna -> new TableCell<>() {
@@ -48,6 +51,7 @@ public final class TurnosController {
             {
                 insignia.getStyleClass().add("turno-status-badge");
                 setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+                setAlignment(Pos.CENTER);
             }
 
             @Override
@@ -148,10 +152,12 @@ public final class TurnosController {
         mostrarFiltrados(tabla, filtrados);
         TextField buscar = texto("buscar-turnos", "");
         buscar.setPromptText("Buscar por mascota, ficha o propietario…");
-        HBox.setHgrow(buscar, Priority.ALWAYS);
+        buscar.setPrefWidth(300);
+        buscar.setMaxWidth(360);
         ComboBox<String> estado = combo("filtro-estado-turnos", List.of("Todos los estados",
                 "PENDIENTE", "CONFIRMADO", "ATENDIDO", "CANCELADO"));
         estado.setValue("Todos los estados");
+        estado.setPrefWidth(180);
         Opcion<Veterinario> todos = new Opcion<>(null, "Todos los veterinarios", null);
         ComboBox<Opcion<Veterinario>> veterinario = combo("filtro-veterinario-turnos", principal.datos().veterinarios());
         veterinario.getItems().add(0, todos);
@@ -210,26 +216,8 @@ public final class TurnosController {
         DatePicker fechaFiltro = fecha;
         HBox filtrosFecha = fila(fecha,
                 boton("Limpiar fecha", "limpiar-fecha", () -> fechaFiltro.setValue(null)));
-        GridPane filtros = new GridPane();
-        filtros.setHgap(12);
-        filtros.setVgap(12);
-        ColumnConstraints busquedaCol = new ColumnConstraints();
-        busquedaCol.setPercentWidth(48);
-        busquedaCol.setHgrow(Priority.ALWAYS);
-        ColumnConstraints veterinarioCol = new ColumnConstraints();
-        veterinarioCol.setPercentWidth(23);
-        veterinarioCol.setHgrow(Priority.ALWAYS);
-        ColumnConstraints estadoCol = new ColumnConstraints();
-        estadoCol.setPercentWidth(29);
-        estadoCol.setHgrow(Priority.ALWAYS);
-        filtros.getColumnConstraints().addAll(busquedaCol, veterinarioCol, estadoCol);
-        filtros.add(buscarFiltro, 0, 0);
-        filtros.add(veterinario, 1, 0);
-        filtros.add(estado, 2, 0);
-        filtros.add(filtrosFecha, 0, 1, 3, 1);
-        GridPane.setHgrow(buscarFiltro, Priority.ALWAYS);
-        GridPane.setHgrow(veterinario, Priority.ALWAYS);
-        GridPane.setHgrow(estado, Priority.ALWAYS);
+        FlowPane filtros = filaFlexible(buscarFiltro, veterinario, estado, filtrosFecha);
+        filtros.setId("filtros-turnos");
 
         Node vista = pagina("Turnos",
                 "Gestioná la agenda clínica, los servicios secuenciales y la disponibilidad de Guardería.",
@@ -427,7 +415,10 @@ public final class TurnosController {
         detalles.getColumns().add(columna("Servicio", d -> d.getServicio().getNombre()));
         detalles.getColumns().add(columna("Inicio", d -> turno.calcularInicioDetalle(d).format(FECHA_HORA)));
         detalles.getColumns().add(columna("Fin", d -> turno.calcularInicioDetalle(d).plusMinutes(d.getDuracionMinutos()).format(FECHA_HORA)));
-        detalles.getColumns().add(columna("Precio reservado", d -> dinero(d.getPrecioCongelado())));
+        TableColumn<DetalleTurno, String> precio =
+                columna("Precio reservado", d -> dinero(d.getPrecioCongelado()));
+        precio.setStyle("-fx-alignment: CENTER-RIGHT;");
+        detalles.getColumns().add(precio);
         detalles.getItems().setAll(turno.getDetalles());
         VBox contenido = tarjeta(etiqueta(turno.getMascota().getNombre() + " · " + turno.getMascota().getNumeroFicha(), "section-title"),
                 etiqueta(turno.getFechaHoraInicio().format(FECHA_HORA) + " · " + turno.getEstado(), "muted"),
@@ -443,7 +434,6 @@ public final class TurnosController {
         dialogo.initOwner(principal.ventana());
         dialogo.setTitle("Detalle del turno #" + opcion.id());
         dialogo.setResizable(true);
-        dialogo.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         dialogo.getDialogPane().setContent(desplazable(contenido));
         dialogo.getDialogPane().setPrefWidth(850);
         dialogo.getDialogPane().setId("detalle-turno-dialog");

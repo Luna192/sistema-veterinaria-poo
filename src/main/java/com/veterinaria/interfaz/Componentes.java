@@ -8,12 +8,19 @@ import java.time.format.DateTimeParseException;
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.function.Function;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.*;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 
 public final class Componentes {
     public static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
@@ -28,14 +35,14 @@ public final class Componentes {
     }
 
     public static VBox pagina(String titulo, String descripcion, Node... nodos) {
-        VBox caja = new VBox(18, etiqueta(titulo, "page-title"), etiqueta(descripcion, "muted"));
+        VBox caja = new VBox(16, etiqueta(titulo, "page-title"), etiqueta(descripcion, "muted"));
         caja.getChildren().addAll(nodos);
         caja.getStyleClass().add("page");
         return caja;
     }
 
     public static VBox tarjeta(Node... nodos) {
-        VBox caja = new VBox(14, nodos);
+        VBox caja = new VBox(16, nodos);
         caja.getStyleClass().add("card");
         return caja;
     }
@@ -43,6 +50,14 @@ public final class Componentes {
     public static HBox fila(Node... nodos) {
         HBox fila = new HBox(12, nodos);
         fila.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        return fila;
+    }
+
+    public static FlowPane filaFlexible(Node... nodos) {
+        FlowPane fila = new FlowPane(12, 12, nodos);
+        fila.setAlignment(Pos.CENTER_LEFT);
+        fila.setMaxWidth(Double.MAX_VALUE);
+        fila.getStyleClass().add("flexible-row");
         return fila;
     }
 
@@ -144,6 +159,8 @@ public final class Componentes {
         private final Dialog<Void> dialogo = new Dialog<>();
         private final GridPane campos = new GridPane();
         private final Label error = etiqueta("", "error-message");
+        private final VBox contenido;
+        private final ScrollPane desplazamiento;
         private int fila;
         private final Button guardar;
 
@@ -160,18 +177,29 @@ public final class Componentes {
             guardar.getStyleClass().add("primary");
             Button cancelar = (Button) dialogo.getDialogPane().lookupButton(ButtonType.CANCEL);
             cancelar.setText("Cancelar");
-            campos.setHgap(18);
-            campos.setVgap(14);
-            ColumnConstraints etiqueta = new ColumnConstraints(150);
+            campos.setHgap(16);
+            campos.setVgap(12);
+            ColumnConstraints etiqueta = new ColumnConstraints();
+            etiqueta.setMinWidth(108);
+            etiqueta.setPercentWidth(30);
             ColumnConstraints control = new ColumnConstraints();
+            control.setPercentWidth(70);
             control.setHgrow(Priority.ALWAYS);
             campos.getColumnConstraints().addAll(etiqueta, control);
-            VBox contenido = new VBox(18, etiqueta(descripcion, "muted"), campos, error);
-            contenido.setPadding(new Insets(22));
-            ScrollPane scroll = desplazable(contenido);
-            scroll.setPrefViewportWidth(660);
-            scroll.setPrefViewportHeight(480);
-            dialogo.getDialogPane().setContent(scroll);
+            contenido = new VBox(16, etiqueta(descripcion, "muted"), campos, error);
+            contenido.setPadding(new Insets(24));
+            desplazamiento = desplazable(contenido);
+            desplazamiento.addEventFilter(ScrollEvent.SCROLL, evento -> {
+                if (evento.getDeltaY() == 0 || desplazamientoInterno(evento.getTarget())) return;
+                double recorrido = contenido.getBoundsInLocal().getHeight()
+                        - desplazamiento.getViewportBounds().getHeight();
+                if (recorrido <= 0) return;
+                double siguiente = desplazamiento.getVvalue() - evento.getDeltaY() / recorrido;
+                desplazamiento.setVvalue(Math.max(desplazamiento.getVmin(),
+                        Math.min(desplazamiento.getVmax(), siguiente)));
+                evento.consume();
+            });
+            dialogo.getDialogPane().setContent(desplazamiento);
             dialogo.setOnCloseRequest(evento -> {
                 if (principal.estaOcupado()) evento.consume();
             });
@@ -193,8 +221,9 @@ public final class Componentes {
             guardar.addEventFilter(javafx.event.ActionEvent.ACTION, evento -> {
                 evento.consume();
                 error.setText("");
+                desplazamiento.setVvalue(0);
                 try { accion.run(); }
-                catch (RuntimeException e) { error.setText(mensajeError(e)); }
+                catch (RuntimeException e) { mostrarError(e); }
             });
         }
 
@@ -207,10 +236,57 @@ public final class Componentes {
                 principal.recargar(mensaje);
             }, fallo -> {
                 dialogo.getDialogPane().setDisable(false);
-                error.setText(mensajeError(fallo));
+                mostrarError(fallo);
             });
         }
 
-        public void mostrar() { dialogo.show(); }
+        private void mostrarError(Throwable fallo) {
+            error.setText(mensajeError(fallo));
+            Platform.runLater(() -> desplazamiento.setVvalue(1));
+        }
+
+        private boolean desplazamientoInterno(Object objetivo) {
+            if (!(objetivo instanceof Node nodo)) return false;
+            for (Node actual = nodo; actual != null && actual != desplazamiento;
+                    actual = actual.getParent()) {
+                if (actual instanceof ScrollPane || actual instanceof ListView<?>
+                        || actual instanceof TextArea) return true;
+            }
+            return false;
+        }
+
+        public void mostrar() {
+            Window propietario = dialogo.getOwner();
+            Rectangle2D pantalla = propietario == null
+                    ? Screen.getPrimary().getVisualBounds()
+                    : Screen.getScreensForRectangle(propietario.getX(), propietario.getY(),
+                            propietario.getWidth(), propietario.getHeight()).stream()
+                            .findFirst().orElse(Screen.getPrimary()).getVisualBounds();
+            double anchoDialogo = Math.min(760, pantalla.getWidth() - 48);
+            double altoDialogo = Math.min(820, pantalla.getHeight() - 48);
+            double anchoContenido = anchoDialogo - 64;
+            double altoMaximoContenido = Math.max(160, altoDialogo - 112);
+            desplazamiento.setPrefViewportWidth(anchoContenido);
+            desplazamiento.setPrefViewportHeight(Math.min(480, altoMaximoContenido));
+            DialogPane panel = dialogo.getDialogPane();
+            panel.setMaxSize(anchoDialogo, altoDialogo);
+            dialogo.setOnShown(evento -> Platform.runLater(() -> {
+                if (!dialogo.isShowing()) return;
+                panel.applyCss();
+                panel.layout();
+                contenido.applyCss();
+                contenido.layout();
+                double altoContenido = Math.max(120, contenido.prefHeight(anchoContenido));
+                desplazamiento.setPrefViewportHeight(
+                        Math.min(altoContenido, altoMaximoContenido));
+                panel.applyCss();
+                panel.layout();
+                if (panel.getScene() != null
+                        && panel.getScene().getWindow() instanceof Stage ventana) {
+                    ventana.sizeToScene();
+                }
+            }));
+            dialogo.show();
+        }
     }
 }

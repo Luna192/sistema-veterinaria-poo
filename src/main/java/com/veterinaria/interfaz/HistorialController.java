@@ -11,9 +11,11 @@ import java.util.List;
 import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.geometry.Pos;
 import static com.veterinaria.interfaz.Componentes.*;
 
 public final class HistorialController {
@@ -27,6 +29,8 @@ public final class HistorialController {
         ComboBox<FichaMascota> selector = combo(
                 "historial-mascota", principal.datos().mascotas());
         HBox.setHgrow(selector, Priority.ALWAYS);
+        Label etiquetaMascota = etiqueta("Mascota", "field-label");
+        etiquetaMascota.setMinWidth(60);
 
         VBox identificacion = tarjeta();
         identificacion.setId("historial-ficha");
@@ -71,7 +75,7 @@ public final class HistorialController {
 
         return pagina("Historial médico",
                 "Registro cronológico de atenciones, diagnósticos y vacunas de cada mascota.",
-                tarjeta(fila(etiqueta("Mascota", "field-label"), selector)),
+                tarjeta(fila(etiquetaMascota, selector)),
                 identificacion,
                 tarjeta(fila(etiqueta("Registro cronológico de atenciones", "section-title"),
                                 new javafx.scene.layout.Region()),
@@ -96,7 +100,11 @@ public final class HistorialController {
                         "medical-owner-name"),
                 etiqueta(propietario.getTelefono().orElse("Sin teléfono registrado"), "muted"),
                 etiqueta(propietario.getEmail().orElse("Sin correo registrado"), "muted"));
-        HBox fila = new HBox(30, paciente, datosPropietario);
+        paciente.setPrefWidth(280);
+        datosPropietario.setPrefWidth(320);
+        FlowPane fila = new FlowPane(16, 12, paciente, datosPropietario);
+        fila.setAlignment(Pos.CENTER_LEFT);
+        fila.setMaxWidth(Double.MAX_VALUE);
         fila.getStyleClass().add("medical-patient-card");
         return List.of(fila);
     }
@@ -117,7 +125,7 @@ public final class HistorialController {
                 }
                 LocalDateTime fecha = turno.calcularInicioDetalle(detalle);
                 VBox contenido = new VBox(8,
-                        fila(etiqueta(fecha.format(FECHA_HORA), "medical-event-date"),
+                        filaFlexible(etiqueta(fecha.format(FECHA_HORA), "medical-event-date"),
                                 etiqueta(detalle.getServicio().getNombre(), "medical-event-service")),
                         etiqueta("Atendido por: " + (detalle.getServicio().requiereVeterinario()
                                 ? TurnosController.veterinario(turno) : "Servicio no veterinario"),
@@ -139,7 +147,7 @@ public final class HistorialController {
             String referenciaOrigen = turnoOrigen == null
                     ? "Registro directo" : "Turno #" + turnoOrigen.id();
             VBox contenido = new VBox(8,
-                    fila(etiqueta(aplicacion.getFechaAplicacion().format(FECHA),
+                    filaFlexible(etiqueta(aplicacion.getFechaAplicacion().format(FECHA),
                                     "medical-event-date"),
                             etiqueta("Vacunación · "
                                     + aplicacion.getVacuna().getNombreComercial(),

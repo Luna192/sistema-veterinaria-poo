@@ -86,10 +86,12 @@ public final class VacunacionesController {
 
         TextField buscar = texto("filtro-vacunas", "");
         buscar.setPromptText("Buscar por mascota, vacuna o propietario…");
-        HBox.setHgrow(buscar, Priority.ALWAYS);
+        buscar.setPrefWidth(300);
+        buscar.setMaxWidth(360);
         ComboBox<String> filtro = combo("filtro-estado-vacunas", List.of(
                 "Todos los estados", "Al día", "Próxima", "Vencida", "Antecedente"));
         filtro.setValue("Todos los estados");
+        filtro.setPrefWidth(190);
         FilteredList<AplicacionVacuna> filtradas = new FilteredList<>(
                 FXCollections.observableArrayList(principal.datos().aplicaciones()));
         mostrarFiltrados(tabla, filtradas);
@@ -136,7 +138,7 @@ public final class VacunacionesController {
         Button aplicarDias = boton("Aplicar", "aplicar-dias-alerta",
                 () -> principal.cambiarDiasAlerta(dias.getValue()));
         aplicarDias.getStyleClass().add("primary");
-        HBox configuracion = fila(etiqueta("Avisar antes de vencer", "field-label"),
+        FlowPane configuracion = filaFlexible(etiqueta("Avisar antes de vencer", "field-label"),
                 dias, etiqueta("días", "muted"), aplicarDias);
 
         return pagina("Vacunaciones",
@@ -148,7 +150,7 @@ public final class VacunacionesController {
                         etiqueta("El plazo modifica las alertas calculadas por el servicio de vacunaciones.",
                                 "muted"), configuracion),
                 tarjeta(etiqueta("Buscar y filtrar", "section-title"),
-                        fila(buscar, filtro)),
+                        filaFlexible(buscar, filtro)),
                 tarjeta(tabla));
     }
 
