@@ -117,12 +117,11 @@ class ContextoAplicacionTest {
 
             turnos.confirmarTurno(turnoId);
 
-            contexto.getServicioVacunaciones().registrarConTurno(
-                    turnoId, 1, vacunaId, hoy);
-
             try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", propiedades("validate"))) {
                 transcurrirReserva(fabrica, turnoId);
             }
+            contexto.getServicioVacunaciones().registrarConTurno(
+                    turnoId, 1, vacunaId, hoy);
             turnos.marcarAtendido(turnoId);
         }
 

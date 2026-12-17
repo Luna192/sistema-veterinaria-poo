@@ -684,6 +684,16 @@ class InterfazJavaFxTest {
         refrescar();
         pulsar("nav-turnos");
         seleccionarFila("tabla-turnos", 0);
+        pulsarAccionTurno("Sol", "detalle-turno");
+        assertFalse(fx(() -> accionTurnoVisible("vacuna-turno")));
+        cerrarDialogo();
+        try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"))) {
+            transcurrirReserva(fabrica, id);
+        }
+        refrescar();
+        seleccionarFila("tabla-turnos", 0);
         pulsar("vacuna-turno");
         assertTrue(fx(() -> control("vacunacion-mascota", ComboBox.class).isDisabled()));
         assertTrue(fx(() -> control("vacunacion-veterinario", ComboBox.class).isDisabled()));
@@ -914,6 +924,43 @@ class InterfazJavaFxTest {
         pulsar("atender-turno");
         esperarListo();
         assertEquals(EstadoTurno.ATENDIDO, contexto.turnos().consultarTurno(id).getEstado());
+    }
+
+    @Test void habilitaVacunacionConTurnoAlLlegarLaHoraDeInicio() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente("Ana", "Pérez", "123", "123456", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "VI-1", "Milo", Especie.PERRO,
+                "", LocalDate.now().minusYears(2));
+        Opcion<Servicio> vacunacion = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof Vacunacion).findFirst().orElseThrow();
+        Turno turno = contexto.turnos().registrarTurno(cliente.getId(), "VI-1",
+                contexto.catalogos().listarVeterinarios().get(0).id(),
+                List.of(new ServicioSolicitado(vacunacion.id(), null)), LocalDateTime.now().plusDays(1));
+        Long id = contexto.id(turno);
+        contexto.turnos().confirmarTurno(id);
+        try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
+                "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
+                "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"));
+                var em = fabrica.createEntityManager()) {
+            em.getTransaction().begin();
+            fijarInicio(em.find(Turno.class, id), LocalDateTime.now().plusSeconds(4));
+            em.getTransaction().commit();
+        }
+        refrescar();
+        pulsar("nav-turnos");
+        seleccionarFila("tabla-turnos", 0);
+        pulsarAccionTurno("Milo", "detalle-turno");
+        assertFalse(fx(() -> accionTurnoVisible("vacuna-turno")));
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() < limite && !fx(() -> accionTurnoVisible("vacuna-turno"))) {
+            Thread.sleep(50);
+        }
+        assertTrue(fx(() -> accionTurnoVisible("vacuna-turno")));
+        pulsar("vacuna-turno");
+        seleccionarPrimero("vacunacion-vacuna");
+        pulsar("guardar-formulario");
+        esperarListo();
+        assertEquals(1, contexto.vacunaciones().listarAplicaciones().size());
+        assertTrue(contexto.turnos().consultarTurno(id).getDetalles().get(0).getAplicacionVacuna().isPresent());
     }
 
     private void crearMascotaDesdeFormulario(String ficha, String nombre) throws Exception {

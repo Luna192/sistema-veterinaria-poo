@@ -283,10 +283,10 @@ class ServicioCatalogosTest {
 
             turnos.confirmarTurno(turnoId);
 
+            transcurrirReserva(fabrica, turnoId);
             new ServicioVacunaciones(fabrica).registrarConTurno(
                     turnoId, 0, vacunaId, hoy);
 
-            transcurrirReserva(fabrica, turnoId);
             turnos.marcarAtendido(turnoId);
         }
 

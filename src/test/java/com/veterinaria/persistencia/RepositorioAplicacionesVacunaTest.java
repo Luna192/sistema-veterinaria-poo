@@ -1,5 +1,7 @@
 package com.veterinaria.persistencia;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.DetalleTurno;
@@ -121,6 +123,7 @@ class RepositorioAplicacionesVacunaTest {
                 LocalDateTime.now().plusMinutes(5));
 
         turno.confirmar();
+        transcurrirReserva(turno);
 
         AplicacionVacuna reciente = turno.registrarVacunacion(
                 detalle,

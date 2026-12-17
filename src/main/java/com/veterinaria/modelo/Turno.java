@@ -345,6 +345,7 @@ public class Turno implements Facturable {
         AplicacionVacuna nuevaAplicacion = new AplicacionVacuna(
                 mascota, vacuna, veterinario, fecha);
 
+        exigirInicioDeAtencion();
         detalle.vincularAplicacionVacuna(nuevaAplicacion);
 
         return nuevaAplicacion;

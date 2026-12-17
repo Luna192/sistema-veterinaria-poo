@@ -81,6 +81,7 @@
 - **RN-VAC-14. Importe con turno:** cuando una aplicación está vinculada a un turno, se asocia al detalle de vacunación correspondiente. Ese detalle conserva el precio histórico y lo incluye en el importe del turno.
 - **RN-VAC-15. Sin pagos independientes:** no existe actualmente un mecanismo de registro o gestión de pagos independientes.
 - **RN-VAC-16. Alerta de vencimiento:** la alerta de próximo vencimiento utiliza 30 días por defecto y puede configurarse.
+- **RN-VAC-17. Inicio del turno:** una vacunación asociada a un turno solo puede registrarse a partir de su fecha y hora de inicio, con el turno confirmado. El registro directo sin turno conserva sus propias validaciones de mascota, vacuna, veterinario y fecha de aplicación.
 
 ## 7. Guardería
 

@@ -445,7 +445,7 @@ public final class TurnosController {
             mostrarAccion(consulta, mascotaActiva && confirmado && iniciado
                     && turno.getDetalles().stream()
                             .anyMatch(d -> d.getServicio().requiereRegistroMedico()));
-            mostrarAccion(vacuna, mascotaActiva && confirmado
+            mostrarAccion(vacuna, mascotaActiva && confirmado && iniciado
                     && turno.getDetalles().stream().anyMatch(d ->
                             d.getServicio() instanceof Vacunacion
                                     && d.getAplicacionVacuna().isEmpty()));

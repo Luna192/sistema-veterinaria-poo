@@ -299,6 +299,7 @@ class TurnoDetallePersistenciaTest {
                 fecha.plusDays(3).atTime(10, 0));
 
         original.confirmar();
+        transcurrirReserva(original);
 
         Object turnoId;
         Object vacunaId;
