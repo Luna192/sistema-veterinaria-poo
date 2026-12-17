@@ -48,8 +48,12 @@
                 <padding><Insets top="16" right="24" bottom="16" left="24"/></padding>
                 <Label text="CLÍNICA VETERINARIA" styleClass="eyebrow"/>
                 <Region HBox.hgrow="ALWAYS"/>
-                <Label fx:id="fechaActual"/>
-                <Button text="Actualizar" id="actualizar" onAction="#actualizar"/>
+                <Label fx:id="fechaActual" id="fecha-actual"/>
+                <Button text="Actualizar datos" id="actualizar" onAction="#actualizar">
+                    <tooltip>
+                        <Tooltip text="Volver a consultar la información guardada"/>
+                    </tooltip>
+                </Button>
             </HBox>
             <StackPane fx:id="contenido" VBox.vgrow="ALWAYS"/>
             <HBox spacing="12" alignment="CENTER_LEFT" styleClass="statusbar">

@@ -241,16 +241,16 @@ public final class TurnosController {
         fecha.setPromptText("dd/mm/aaaa");
         Spinner<Integer> hora = new Spinner<>(0, 23, 9);
         hora.setId("turno-hora-horas");
-        hora.setEditable(false);
         hora.setPrefWidth(100);
         hora.setAccessibleText("Hora de inicio, horas");
         hora.getValueFactory().setConverter(conversorDosDigitos());
+        permitirEdicionEntera(hora);
         Spinner<Integer> minutoHora = new Spinner<>(0, 59, 0);
         minutoHora.setId("turno-hora-minutos");
-        minutoHora.setEditable(false);
         minutoHora.setPrefWidth(100);
         minutoHora.setAccessibleText("Hora de inicio, minutos");
         minutoHora.getValueFactory().setConverter(conversorDosDigitos());
+        permitirEdicionEntera(minutoHora);
         HBox selectorHora = fila(hora, etiqueta(":", "muted"), minutoHora);
         selectorHora.setId("turno-hora");
         ComboBox<Opcion<Servicio>> servicio = combo("turno-servicio", principal.datos().servicios());

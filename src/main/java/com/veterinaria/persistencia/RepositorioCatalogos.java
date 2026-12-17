@@ -3,9 +3,11 @@ package com.veterinaria.persistencia;
 import com.veterinaria.modelo.Servicio;
 import com.veterinaria.modelo.Vacuna;
 import com.veterinaria.modelo.Veterinario;
+import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 public class RepositorioCatalogos {
 
@@ -30,6 +32,14 @@ public class RepositorioCatalogos {
                 "select s from Servicio s order by s.nombre, s.id",
                 Servicio.class)
                 .getResultList());
+    }
+
+    public Optional<Servicio> buscarServicioPorId(Long id) {
+        if (id == null) {
+            throw new DatosInvalidosException(
+                    "El identificador del servicio es obligatorio.");
+        }
+        return Optional.ofNullable(em.find(Servicio.class, id));
     }
 
     public List<Vacuna> listarVacunas() {

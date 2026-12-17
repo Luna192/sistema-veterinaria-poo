@@ -252,34 +252,61 @@ public final class ClientesController {
         pestanas.setId("clientes-pestanas");
         pestanas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
-        Button editarCliente = boton("Editar contacto", "editar-cliente",
-                () -> formularioCliente(clientes.getSelectionModel().getSelectedItem()));
-        Button verMascotasCliente = boton("Ver mascotas", "ver-mascotas-cliente", () -> {
-            Cliente cliente = clientes.getSelectionModel().getSelectedItem();
-            if (cliente == null) return;
-            clienteFiltrado.set(cliente.getId());
-            textoFiltroCliente.setText(
-                    "Mostrando mascotas de " + cliente.getApellido() + ", " + cliente.getNombre());
-            buscarMascotas.clear();
-            pestanas.getSelectionModel().select(pestanaMascotas);
-            mascotas.getSelectionModel().clearSelection();
-            mascotas.getSelectionModel().selectFirst();
+        TableColumn<Cliente, Cliente> accionesCliente = new TableColumn<>("Acciones");
+        accionesCliente.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue()));
+        accionesCliente.setMinWidth(132);
+        accionesCliente.setPrefWidth(140);
+        accionesCliente.setSortable(false);
+        accionesCliente.setCellFactory(columna -> new TableCell<>() {
+            private final Button editar = botonIcono("editar-cliente",
+                    "Editar contacto", "M4 16.5V20h3.5L19.8 7.7l-3.5-3.5L4 16.5Z M14.8 5.7l3.5 3.5",
+                    false, () -> ejecutarEnFila(ClientesController.this::formularioCliente));
+            private final Button verMascotas = botonIcono("ver-mascotas-cliente",
+                    "Ver mascotas", "M4 5h16v14H4z M8 9h8 M8 12h8 M8 15h5",
+                    false, () -> ejecutarEnFila(cliente -> {
+                        clienteFiltrado.set(cliente.getId());
+                        textoFiltroCliente.setText("Mostrando mascotas de "
+                                + cliente.getApellido() + ", " + cliente.getNombre());
+                        buscarMascotas.clear();
+                        pestanas.getSelectionModel().select(pestanaMascotas);
+                        mascotas.getSelectionModel().clearSelection();
+                        mascotas.getSelectionModel().selectFirst();
+                    }));
+            private final Button agregarMascota = botonIcono("nueva-mascota-cliente",
+                    "Agregar mascota", "M4 5h14v14H4z M8 9h6 M8 13h5 M18 14v7 M14.5 17.5h7",
+                    false, () -> ejecutarEnFila(cliente -> formularioMascota(null, cliente)));
+            private final HBox acciones = new HBox(5, editar, verMascotas, agregarMascota);
+
+            {
+                acciones.setAlignment(Pos.CENTER_LEFT);
+            }
+
+            private void ejecutarEnFila(Consumer<Cliente> accion) {
+                TableRow<Cliente> fila = getTableRow();
+                if (fila != null && fila.getItem() != null) accion.accept(fila.getItem());
+            }
+
+            @Override
+            protected void updateItem(Cliente cliente, boolean vacia) {
+                super.updateItem(cliente, vacia);
+                if (vacia || cliente == null) {
+                    setGraphic(null);
+                    return;
+                }
+                editar.setAccessibleText("Editar contacto de "
+                        + cliente.getNombre() + " " + cliente.getApellido());
+                verMascotas.setAccessibleText("Ver mascotas de "
+                        + cliente.getNombre() + " " + cliente.getApellido());
+                agregarMascota.setAccessibleText("Agregar mascota a "
+                        + cliente.getNombre() + " " + cliente.getApellido());
+                setGraphic(acciones);
+            }
         });
-        Button agregarMascotaCliente = boton("Agregar mascota", "nueva-mascota-cliente",
-                () -> formularioMascota(null, clientes.getSelectionModel().getSelectedItem()));
-        editarCliente.setDisable(true);
-        verMascotasCliente.setDisable(true);
-        agregarMascotaCliente.setDisable(true);
-        clientes.getSelectionModel().selectedItemProperty().addListener((o, anterior, cliente) -> {
-            boolean sinSeleccion = cliente == null;
-            editarCliente.setDisable(sinSeleccion);
-            verMascotasCliente.setDisable(sinSeleccion);
-            agregarMascotaCliente.setDisable(sinSeleccion);
-        });
+        clientes.getColumns().add(accionesCliente);
+
         pestanaClientes.setContent(tarjeta(
                 filaFlexible(buscarCliente),
-                clientes,
-                filaFlexible(editarCliente, verMascotasCliente, agregarMascotaCliente)));
+                clientes));
         buscarCliente.setPrefWidth(340);
         buscarCliente.setMaxWidth(420);
 

@@ -118,6 +118,8 @@
 .table-view .column-header-background { -fx-background-color: -fx-vm-table-header-background; }
 .table-view .column-header { -fx-background-color: -fx-vm-transparent; -fx-padding: 10 5; -fx-border-color: -fx-vm-transparent; }
 .table-view .column-header .label { -fx-alignment: center-left; -fx-font-size: 12px; -fx-text-fill: -fx-vm-text-table-header; }
+.table-view .column-header .label.table-header-right { -fx-alignment: center-right; }
+.table-view .column-header .label.table-header-center { -fx-alignment: center; }
 .table-row-cell { -fx-background-color: -fx-vm-table-row-background; -fx-cell-size: 45px; -fx-border-color: -fx-vm-transparent -fx-vm-transparent -fx-vm-table-row-divider -fx-vm-transparent; }
 .table-row-cell:odd { -fx-background-color: -fx-vm-table-row-alternate; }
 .table-row-cell:selected { -fx-background-color: -fx-vm-table-row-selected; }
@@ -316,6 +318,7 @@
     -fx-border-color: -fx-vm-border-card;
     -fx-border-radius: 12;
 }
+.catalog-card { -fx-padding: 20; }
 .medical-pet-name { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: -fx-vm-primary; }
 .medical-owner-name { -fx-font-size: 15px; -fx-font-weight: bold; }
 .medical-event-card {

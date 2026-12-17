@@ -7,20 +7,24 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.text.NumberFormat;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.*;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.util.StringConverter;
 
 public final class Componentes {
     public static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
@@ -117,6 +121,55 @@ public final class Componentes {
         TextField campo = new TextField(valor == null ? "" : valor);
         campo.setId(id);
         return campo;
+    }
+
+    public static void permitirEdicionEntera(Spinner<Integer> spinner) {
+        Objects.requireNonNull(spinner, "El selector numérico es obligatorio.");
+        if (!(spinner.getValueFactory() instanceof IntegerSpinnerValueFactory rango)) {
+            throw new IllegalArgumentException(
+                    "El selector debe utilizar un rango entero.");
+        }
+
+        SpinnerValueFactory<Integer> fabrica = spinner.getValueFactory();
+        StringConverter<Integer> conversorOriginal = fabrica.getConverter();
+        fabrica.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Integer valor) {
+                return conversorOriginal == null
+                        ? String.valueOf(valor) : conversorOriginal.toString(valor);
+            }
+
+            @Override
+            public Integer fromString(String texto) {
+                if (texto == null || texto.isBlank()) return valorActual(rango);
+                try {
+                    int valor = Integer.parseInt(texto.strip());
+                    return Math.max(rango.getMin(), Math.min(rango.getMax(), valor));
+                } catch (NumberFormatException e) {
+                    return valorActual(rango);
+                }
+            }
+        });
+
+        spinner.setEditable(true);
+        int maximoDigitos = Long.toString(Math.max(
+                Math.abs((long) rango.getMin()),
+                Math.abs((long) rango.getMax()))).length();
+        TextField editor = spinner.getEditor();
+        editor.setTextFormatter(new TextFormatter<String>(cambio -> {
+            String texto = cambio.getControlNewText();
+            return texto.length() <= maximoDigitos && texto.matches("\\d*")
+                    ? cambio : null;
+        }));
+        editor.addEventHandler(ActionEvent.ACTION, evento -> spinner.commitValue());
+        editor.focusedProperty().addListener((observable, anterior, enfocado) -> {
+            if (!enfocado) spinner.commitValue();
+        });
+    }
+
+    private static int valorActual(IntegerSpinnerValueFactory rango) {
+        Integer actual = rango.getValue();
+        return actual == null ? rango.getMin() : actual;
     }
 
     public static LocalDate leerFecha(DatePicker campo) {

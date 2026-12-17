@@ -2,7 +2,6 @@ package com.veterinaria.interfaz;
 
 import com.veterinaria.aplicacion.Opcion;
 import com.veterinaria.modelo.*;
-import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import java.time.LocalDate;
 import java.util.List;
 import javafx.beans.property.SimpleObjectProperty;
@@ -115,7 +114,6 @@ public final class VacunacionesController {
         filtro.valueProperty().addListener((o, a, b) -> filtrar.run());
         filtrar.run();
 
-        LocalDate hoy = LocalDate.now();
         long alDia = principal.datos().aplicaciones().stream()
                 .filter(a -> estado(a).equals("Al día")).count();
         long proximas = principal.datos().aplicaciones().stream()

@@ -4,6 +4,7 @@ import com.veterinaria.aplicacion.*;
 import com.veterinaria.modelo.*;
 import jakarta.persistence.Persistence;
 import java.awt.image.BufferedImage;
+import java.math.BigDecimal;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -114,6 +115,28 @@ class InterfazJavaFxTest {
         assertFalse(fx(() -> existe("tabla-vacunaciones")));
     }
 
+    @Test void actualizarRecargaLaPersistenciaYExplicaLaFechaActual() throws Exception {
+        assertEquals("Actualizar datos",
+                fx(() -> control("actualizar", Button.class).getText()));
+        assertEquals("Volver a consultar la información guardada",
+                fx(() -> control("actualizar", Button.class).getTooltip().getText()));
+        assertEquals("Hoy: " + LocalDate.now().format(Componentes.FECHA),
+                fx(() -> control("fecha-actual", Label.class).getText()));
+
+        Cliente nuevo = contexto.clientes().registrarCliente(
+                "Rita", "Ficticia", "98765432", "3764000000", "");
+        assertFalse(fx(() -> principal.datos().clientes().stream()
+                .anyMatch(cliente -> cliente.getId().equals(nuevo.getId()))));
+
+        pulsar("actualizar");
+        esperarListo();
+
+        assertTrue(fx(() -> principal.datos().clientes().stream()
+                .anyMatch(cliente -> cliente.getId().equals(nuevo.getId()))));
+        assertEquals("Hoy: " + LocalDate.now().format(Componentes.FECHA),
+                fx(() -> control("fecha-actual", Label.class).getText()));
+    }
+
     @Test void inicioListaTurnosFuturosNoCanceladosConTodosSusDatos() throws Exception {
         Cliente cliente = contexto.clientes().registrarCliente(
                 "Julia", "López", "45678901", "3764000000", "");
@@ -193,7 +216,21 @@ class InterfazJavaFxTest {
         texto("buscar-clientes", "lucia@example.com");
         assertEquals(1, fx(() -> tabla("tabla-clientes").getItems().size()));
         fx(() -> { tabla("tabla-clientes").getSelectionModel().selectFirst(); return null; });
-        pulsar("ver-mascotas-cliente");
+        assertTrue(fx(() -> {
+            TableView<?> tabla = tabla("tabla-clientes");
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof Cliente c
+                            && c.getId().equals(ana.getId()))
+                    .findFirst().orElseThrow();
+            return fila.lookupAll(".table-action-button").size() == 3
+                    && List.of("editar-cliente", "ver-mascotas-cliente",
+                            "nueva-mascota-cliente").stream()
+                            .allMatch(id -> fila.lookup("#" + id) instanceof Button boton
+                                    && boton.getTooltip() != null);
+        }), "Las tres acciones deben aparecer como iconos con tooltip en cada fila.");
+        pulsarAccionCliente("30123456", "ver-mascotas-cliente");
         assertEquals(0, fx(() -> control("clientes-pestanas", TabPane.class)
                 .getSelectionModel().getSelectedIndex()));
 
@@ -230,7 +267,7 @@ class InterfazJavaFxTest {
             return null;
         });
         assertFalse(fx(() -> control("nueva-mascota-cliente", Button.class).isDisabled()));
-        pulsar("nueva-mascota-cliente");
+        pulsarAccionCliente("30123456", "nueva-mascota-cliente");
         assertEquals(ana.getId(), fx(() -> {
             ComboBox<Opcion<Cliente>> selectorPropietario =
                     control("mascota-propietario", ComboBox.class);
@@ -238,7 +275,7 @@ class InterfazJavaFxTest {
         }));
         cerrarDialogo();
 
-        pulsar("editar-cliente");
+        pulsarAccionCliente("30123456", "editar-cliente");
         texto("cliente-telefono", "3764999999");
         texto("cliente-email", "lucia.actualizada@example.com");
         pulsar("guardar-formulario");
@@ -765,6 +802,51 @@ class InterfazJavaFxTest {
         assertEquals(Integer.toString(vacunas.size()),
                 fx(() -> control("configuracion-cantidad-vacunas", Label.class).getText()));
         assertEquals(4, servicios.size());
+        double[] anchosTablaServicio = new double[2];
+        double[] anchosVentana = {1280, 1000};
+        for (int i = 0; i < anchosVentana.length; i++) {
+            double ancho = anchosVentana[i];
+            fx(() -> {
+                ventana.setWidth(ancho);
+                ventana.setHeight(ancho == 1280 ? 820 : 680);
+                return null;
+            });
+            Thread.sleep(100);
+            anchosTablaServicio[i] = fx(() -> {
+                Parent raiz = ventana.getScene().getRoot();
+                raiz.applyCss();
+                raiz.layout();
+                TableView<?> tabla = tabla("catalogo-servicios");
+                tabla.applyCss();
+                tabla.layout();
+                double sumaColumnas = tabla.getColumns().stream()
+                        .mapToDouble(TableColumn::getWidth).sum();
+                double anchoTabla = tabla.getWidth();
+                assertTrue(sumaColumnas <= tabla.getWidth() + 2,
+                        "Las columnas deben mantenerse dentro del ancho de la tabla "
+                                + "(suma: " + sumaColumnas + ", tabla: "
+                                + tabla.getWidth() + ", columnas: "
+                                + tabla.getColumns().stream()
+                                        .map(TableColumn::getWidth).toList()
+                                + ", ventana: " + ventana.getWidth() + ").");
+                return anchoTabla;
+            });
+        }
+        fx(() -> {
+            assertEquals(javafx.geometry.Pos.CENTER_RIGHT,
+                    ((Label) tabla("catalogo-servicios").getColumns().get(1)
+                            .getGraphic()).getAlignment());
+            assertEquals(javafx.geometry.Pos.CENTER_RIGHT,
+                    ((Label) tabla("catalogo-servicios").getColumns().get(2)
+                            .getGraphic()).getAlignment());
+            assertEquals(javafx.geometry.Pos.CENTER,
+                    ((Label) tabla("catalogo-servicios").getColumns().get(3)
+                            .getGraphic()).getAlignment());
+            return null;
+        });
+        assertTrue(anchosTablaServicio[0] > anchosTablaServicio[1],
+                "La tabla de Servicios debe adaptarse al ancho disponible (1280: "
+                        + anchosTablaServicio[0] + ", 1000: " + anchosTablaServicio[1] + ").");
 
         if (!veterinarios.isEmpty()) {
             Veterinario veterinario = veterinarios.get(0).valor();
@@ -801,11 +883,29 @@ class InterfazJavaFxTest {
         assertTrue(fx(() -> tabla("catalogo-veterinarios").getItems().isEmpty()));
         assertTrue(fx(() -> tabla("catalogo-servicios").getItems().isEmpty()));
         assertTrue(fx(() -> tabla("catalogo-vacunas").getItems().isEmpty()));
+        assertTrue(fx(() -> List.of("catalogo-veterinarios", "catalogo-servicios",
+                "catalogo-vacunas").stream().allMatch(id -> {
+                    Parent tarjeta = (Parent) tabla(id).getParent();
+                    return tarjeta.getStyleClass().contains("catalog-card");
+                })), "Las tres tarjetas de catálogos deben usar padding interno.");
 
         assertEquals(30, fx(() -> control("dias-alerta-vacunas", Spinner.class)
                 .getValueFactory().getValue()));
         fx(() -> {
-            control("dias-alerta-vacunas", Spinner.class).getValueFactory().setValue(17);
+            Spinner<Integer> dias = control("dias-alerta-vacunas", Spinner.class);
+            SpinnerValueFactory.IntegerSpinnerValueFactory rangoDias =
+                    (SpinnerValueFactory.IntegerSpinnerValueFactory) dias.getValueFactory();
+            assertTrue(dias.isEditable());
+            assertEquals(1, rangoDias.getMin());
+            assertEquals(365, rangoDias.getMax());
+            dias.getEditor().replaceText(0, dias.getEditor().getLength(), "1x7");
+            assertFalse(dias.getEditor().getText().contains("x"));
+            dias.getEditor().setText("999");
+            dias.commitValue();
+            assertEquals(365, dias.getValue());
+            dias.getEditor().setText("17");
+            dias.commitValue();
+            assertEquals(17, dias.getValue());
             return null;
         });
         pulsar("aplicar-dias-alerta");
@@ -814,6 +914,64 @@ class InterfazJavaFxTest {
         pulsar("nav-vacunaciones");
         assertFalse(fx(() -> existe("dias-alerta-vacunas")),
                 "La configuración del plazo debe estar en Configuración, no en Vacunaciones.");
+    }
+
+    @Test void editarPrecioDesdeConfiguracionPermiteCancelarValidarYGuardar()
+            throws Exception {
+        Servicio servicio = contexto.catalogos().listarServicios().stream()
+                .filter(opcion -> opcion.valor() instanceof ConsultaMedica)
+                .findFirst().orElseThrow().valor();
+        Long servicioId = contexto.id(servicio);
+        BigDecimal precioAnterior = servicio.calcularImporte();
+        String nombreServicio = servicio.getNombre();
+
+        pulsar("nav-catalogos");
+        pulsarAccionServicio(nombreServicio, "editar-precio-servicio");
+        Stage editorCancelado = fx(this::dialogStage);
+        assertEquals("Editar precio del servicio", fx(editorCancelado::getTitle));
+        assertTrue(fx(() -> editorCancelado.getScene().getRoot().lookupAll(".label").stream()
+                .filter(Label.class::isInstance)
+                .map(Label.class::cast)
+                .anyMatch(label -> label.getText().equals("Servicio: " + nombreServicio))));
+        assertEquals(Componentes.dinero(precioAnterior),
+                fx(() -> control("servicio-precio-actual", Label.class).getText()));
+        assertEquals(precioAnterior.toPlainString(),
+                fx(() -> control("servicio-precio-nuevo", TextField.class).getText()));
+        fx(() -> {
+            DialogPane panel = (DialogPane) editorCancelado.getScene().getRoot();
+            ((Button) panel.lookupButton(ButtonType.CANCEL)).fire();
+            return null;
+        });
+        assertFalse(fx(editorCancelado::isShowing));
+        assertEquals(0, precioAnterior.compareTo(precioCatalogo(servicioId)));
+
+        pulsarAccionServicio(nombreServicio, "editar-precio-servicio");
+        Stage editor = fx(this::dialogStage);
+        texto("servicio-precio-nuevo", "importe inválido");
+        pulsar("guardar-formulario");
+        assertTrue(fx(editor::isShowing),
+                "Un importe inválido debe dejar abierto el modal.");
+        assertTrue(fx(() -> mensajeErrorFormulario(editor)
+                .contains("importe válido")));
+
+        texto("servicio-precio-nuevo", "-1");
+        pulsar("guardar-formulario");
+        esperarListo();
+        assertTrue(fx(editor::isShowing),
+                "El rechazo del dominio debe dejar abierto el modal.");
+        assertTrue(fx(() -> mensajeErrorFormulario(editor)
+                .contains("no puede ser negativo")));
+        assertEquals(0, precioAnterior.compareTo(precioCatalogo(servicioId)));
+
+        BigDecimal precioNuevo = new BigDecimal("25000.75");
+        texto("servicio-precio-nuevo", "25000,75");
+        pulsar("guardar-formulario");
+        esperarListo();
+        assertFalse(fx(editor::isShowing));
+        assertEquals(0, precioNuevo.compareTo(precioCatalogo(servicioId)));
+        assertEquals(Componentes.dinero(precioNuevo),
+                fx(() -> textoCelda("catalogo-servicios",
+                        indiceServicio(servicioId), 2)));
     }
 
     @Test void placeholdersYSelectoresDeHoraOrientanLaEntrada() throws Exception {
@@ -856,16 +1014,20 @@ class InterfazJavaFxTest {
                     (SpinnerValueFactory.IntegerSpinnerValueFactory) horas.getValueFactory();
             SpinnerValueFactory.IntegerSpinnerValueFactory rangoMinutos =
                     (SpinnerValueFactory.IntegerSpinnerValueFactory) minutos.getValueFactory();
-            assertFalse(horas.isEditable());
-            assertFalse(minutos.isEditable());
+            assertTrue(horas.isEditable());
+            assertTrue(minutos.isEditable());
             assertEquals(0, rangoHoras.getMin());
             assertEquals(23, rangoHoras.getMax());
             assertEquals(0, rangoMinutos.getMin());
             assertEquals(59, rangoMinutos.getMax());
             assertEquals("09", horas.getEditor().getText());
             assertEquals("00", minutos.getEditor().getText());
-            horas.getValueFactory().setValue(23);
-            minutos.getValueFactory().setValue(59);
+            horas.getEditor().setText("99");
+            horas.commitValue();
+            minutos.getEditor().setText("99");
+            minutos.commitValue();
+            horas.getEditor().replaceText(0, horas.getEditor().getLength(), "1x");
+            assertFalse(horas.getEditor().getText().contains("x"));
             return new int[] {horas.getValue(), minutos.getValue()};
         });
         assertEquals(LocalTime.of(23, 59), LocalTime.of(rangoHora[0], rangoHora[1]));
@@ -978,6 +1140,83 @@ class InterfazJavaFxTest {
             accion.fire();
             return null;
         });
+    }
+
+    private void pulsarAccionCliente(String dni, String id) throws Exception {
+        fx(() -> {
+            TableView<?> tabla = tabla("tabla-clientes");
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof Cliente cliente
+                            && cliente.getDni().equals(dni))
+                    .findFirst().orElseThrow(() -> new AssertionError(
+                            "No se encontró la fila del cliente con DNI " + dni));
+            Button accion = (Button) fila.lookup("#" + id);
+            assertNotNull(accion, "No se encontró la acción " + id + " en la fila del cliente.");
+            accion.fire();
+            return null;
+        });
+    }
+
+    private void pulsarAccionServicio(String nombre, String id) throws Exception {
+        fx(() -> {
+            Parent raiz = ventana.getScene().getRoot();
+            raiz.applyCss();
+            raiz.layout();
+            TableView<?> tabla = tabla("catalogo-servicios");
+            int indice = -1;
+            for (int i = 0; i < tabla.getItems().size(); i++) {
+                Object item = tabla.getItems().get(i);
+                if (item instanceof Opcion<?> opcion
+                        && opcion.valor() instanceof Servicio servicio
+                        && servicio.getNombre().equals(nombre)) {
+                    indice = i;
+                    break;
+                }
+            }
+            assertTrue(indice >= 0, "No se encontró el servicio " + nombre);
+            tabla.scrollTo(indice);
+            raiz.layout();
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof Opcion<?> opcion
+                            && opcion.valor() instanceof Servicio servicio
+                            && servicio.getNombre().equals(nombre))
+                    .findFirst().orElseThrow(() -> new AssertionError(
+                            "No se encontró la fila del servicio " + nombre));
+            Button accion = (Button) fila.lookup("#" + id);
+            assertNotNull(accion, "No se encontró la acción " + id);
+            assertEquals("Editar precio", accion.getTooltip().getText());
+            accion.fire();
+            return null;
+        });
+    }
+
+    private BigDecimal precioCatalogo(Long servicioId) {
+        return contexto.catalogos().listarServicios().stream()
+                .filter(opcion -> opcion.id().equals(servicioId))
+                .findFirst().orElseThrow().valor().calcularImporte();
+    }
+
+    private int indiceServicio(Long servicioId) {
+        TableView<?> tabla = tabla("catalogo-servicios");
+        for (int i = 0; i < tabla.getItems().size(); i++) {
+            Object item = tabla.getItems().get(i);
+            if (item instanceof Opcion<?> opcion && opcion.id().equals(servicioId)) {
+                return i;
+            }
+        }
+        throw new AssertionError("No se encontró el servicio actualizado.");
+    }
+
+    private String mensajeErrorFormulario(Stage dialogo) {
+        Node nodo = dialogo.getScene().getRoot().lookup(".error-message");
+        assertTrue(nodo instanceof Label, "El formulario debe mostrar el mensaje de error.");
+        return ((Label) nodo).getText();
     }
 
     private void pulsarAccionMascotaConfirmando(String nombre, String id) throws Exception {

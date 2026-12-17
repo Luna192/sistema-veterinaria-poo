@@ -3,6 +3,8 @@ package com.veterinaria.interfaz;
 import com.veterinaria.aplicacion.Opcion;
 import com.veterinaria.aplicacion.RegistroTurnos;
 import com.veterinaria.modelo.*;
+import com.veterinaria.modelo.excepciones.DatosInvalidosException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -10,11 +12,14 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
+import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.shape.SVGPath;
 import javafx.stage.Window;
 import static com.veterinaria.interfaz.Componentes.*;
 
@@ -100,7 +105,7 @@ public class PrincipalController {
     public void recargar(String mensaje) {
         ejecutar(() -> contexto.cargar(diasAlerta), nuevos -> {
             datos = nuevos;
-            fechaActual.setText(LocalDate.now().format(FECHA));
+            fechaActual.setText("Hoy: " + LocalDate.now().format(FECHA));
             mostrarSeccion();
             estado.setText(mensaje);
         }, error -> {
@@ -382,17 +387,51 @@ public class PrincipalController {
         veterinarios.setPrefHeight(230);
 
         TableView<Opcion<Servicio>> servicios = tabla("catalogo-servicios");
-        servicios.getColumns().add(columna("Servicio", o -> o.valor().getNombre()));
-        TableColumn<Opcion<Servicio>, String> duracion = columna("Duración base", o ->
-                o.valor().getDuracionMinutos() + " min");
-        duracion.setStyle("-fx-alignment: CENTER-RIGHT;");
+        servicios.setColumnResizePolicy(
+                TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        TableColumn<Opcion<Servicio>, String> nombreServicio =
+                columna("Servicio", o -> o.valor().getNombre());
+        nombreServicio.setMinWidth(150);
+        nombreServicio.setPrefWidth(260);
+        servicios.getColumns().add(nombreServicio);
+        TableColumn<Opcion<Servicio>, String> duracion = columnaCatalogoAlineada(
+                "Duración base", o -> o.valor().getDuracionMinutos() + " min",
+                javafx.geometry.Pos.CENTER_RIGHT, 120, 150);
         servicios.getColumns().add(duracion);
-        TableColumn<Opcion<Servicio>, String> precio =
-                columna("Precio vigente", o -> dinero(o.valor().calcularImporte()));
-        precio.setStyle("-fx-alignment: CENTER-RIGHT;");
+        TableColumn<Opcion<Servicio>, String> precio = columnaCatalogoAlineada(
+                "Precio vigente", o -> dinero(o.valor().calcularImporte()),
+                javafx.geometry.Pos.CENTER_RIGHT, 135, 165);
         servicios.getColumns().add(precio);
-        servicios.getColumns().add(columna("Requiere veterinario",
-                o -> o.valor().requiereVeterinario() ? "Sí" : "No"));
+        TableColumn<Opcion<Servicio>, String> requiereVeterinario =
+                columnaCatalogoAlineada("Requiere veterinario",
+                        o -> o.valor().requiereVeterinario() ? "Sí" : "No",
+                        javafx.geometry.Pos.CENTER, 155, 190);
+        servicios.getColumns().add(requiereVeterinario);
+        TableColumn<Opcion<Servicio>, Opcion<Servicio>> acciones =
+                new TableColumn<>("Acciones");
+        acciones.setMinWidth(72);
+        acciones.setPrefWidth(84);
+        acciones.setSortable(false);
+        acciones.setCellValueFactory(c ->
+                new SimpleObjectProperty<>(c.getValue()));
+        acciones.setCellFactory(columna -> new TableCell<>() {
+            private final Button editar = botonEditarPrecio(() -> {
+                if (getTableRow() != null && getTableRow().getItem() != null) {
+                    editarPrecioServicio(getTableRow().getItem());
+                }
+            });
+
+            {
+                setAlignment(javafx.geometry.Pos.CENTER);
+            }
+
+            @Override
+            protected void updateItem(Opcion<Servicio> opcion, boolean vacia) {
+                super.updateItem(opcion, vacia);
+                setGraphic(vacia || opcion == null ? null : editar);
+            }
+        });
+        servicios.getColumns().add(acciones);
         javafx.collections.transformation.FilteredList<Opcion<Servicio>> serviciosFiltrados =
                 new javafx.collections.transformation.FilteredList<>(
                         javafx.collections.FXCollections.observableArrayList(datos.servicios()));
@@ -449,6 +488,7 @@ public class PrincipalController {
         indicadores.setHgap(12);
         indicadores.setVgap(12);
         indicadores.getStyleClass().add("dashboard-metrics");
+        VBox.setMargin(indicadores, new Insets(16, 0, 16, 0));
         VBox indicadorVeterinarios = indicador("Veterinarios",
                 Integer.toString(datos.veterinarios().size()), "Profesionales registrados");
         ((Label) indicadorVeterinarios.getChildren().get(1))
@@ -466,7 +506,7 @@ public class PrincipalController {
 
         Spinner<Integer> dias = new Spinner<>(1, 365, diasAlerta);
         dias.setId("dias-alerta-vacunas");
-        dias.setEditable(false);
+        permitirEdicionEntera(dias);
         Button aplicarDias = boton("Aplicar", "aplicar-dias-alerta",
                 () -> cambiarDiasAlerta(dias.getValue()));
         aplicarDias.getStyleClass().add("primary");
@@ -481,13 +521,13 @@ public class PrincipalController {
                         etiqueta("Definí con cuánta anticipación se muestran las dosis próximas a vencer.",
                                 "muted"),
                         plazoAlertas),
-                tarjeta(encabezadoCatalogo("Veterinarios", buscarVeterinario),
+                tarjetaCatalogo(encabezadoCatalogo("Veterinarios", buscarVeterinario),
                         veterinarios),
-                tarjeta(encabezadoCatalogo("Servicios", buscarServicio),
+                tarjetaCatalogo(encabezadoCatalogo("Servicios", buscarServicio),
                         servicios,
                         etiqueta("Se muestran los valores base del catálogo. La duración de Guardería "
                                 + "se define para cada estadía al crear un turno.", "muted")),
-                tarjeta(encabezadoCatalogo("Vacunas", buscarVacuna),
+                tarjetaCatalogo(encabezadoCatalogo("Vacunas", buscarVacuna),
                         vacunas),
                 etiqueta("Esta sección es de consulta; no permite modificar los catálogos.",
                         "muted"));
@@ -500,6 +540,76 @@ public class PrincipalController {
         HBox.setHgrow(buscar, Priority.ALWAYS);
         buscar.setMaxWidth(360);
         return encabezado;
+    }
+
+    private static VBox tarjetaCatalogo(Node... contenido) {
+        VBox tarjeta = tarjeta(contenido);
+        tarjeta.getStyleClass().add("catalog-card");
+        return tarjeta;
+    }
+
+    private static <T> TableColumn<T, String> columnaCatalogoAlineada(
+            String titulo, java.util.function.Function<T, String> valor,
+            javafx.geometry.Pos alineacion, double anchoMinimo, double anchoPreferido) {
+        TableColumn<T, String> columna = columna(titulo, valor);
+        columna.setMinWidth(anchoMinimo);
+        columna.setPrefWidth(anchoPreferido);
+        columna.setStyle("-fx-alignment: " + alineacion.name().replace('_', '-') + ";");
+        Label encabezado = new Label(titulo);
+        encabezado.setMaxWidth(Double.MAX_VALUE);
+        encabezado.setAlignment(alineacion);
+        encabezado.getStyleClass().add(alineacion == javafx.geometry.Pos.CENTER
+                ? "table-header-center" : "table-header-right");
+        columna.setText("");
+        columna.setGraphic(encabezado);
+        return columna;
+    }
+
+    private Button botonEditarPrecio(Runnable accion) {
+        Button boton = boton("", "editar-precio-servicio", accion);
+        boton.setAccessibleText("Editar precio");
+        boton.setTooltip(new Tooltip("Editar precio"));
+        boton.setFocusTraversable(true);
+        boton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        boton.getStyleClass().add("table-action-button");
+        SVGPath icono = new SVGPath();
+        icono.setContent("M4 16.5V20h3.5L19.8 7.7l-3.5-3.5L4 16.5Z "
+                + "M14.8 5.7l3.5 3.5");
+        icono.setScaleX(0.72);
+        icono.setScaleY(0.72);
+        icono.getStyleClass().add("table-action-icon");
+        boton.setGraphic(icono);
+        return boton;
+    }
+
+    private void editarPrecioServicio(Opcion<Servicio> opcion) {
+        Servicio servicio = opcion.valor();
+        Formulario formulario = new Formulario(this, "Editar precio del servicio",
+                "Servicio: " + servicio.getNombre());
+        Label precioActual = etiqueta(dinero(servicio.calcularImporte()), "muted");
+        precioActual.setId("servicio-precio-actual");
+        TextField nuevoPrecio = texto(
+                "servicio-precio-nuevo", servicio.calcularImporte().toPlainString());
+        nuevoPrecio.setPromptText("Ej.: 25000,50");
+        formulario.campo("Precio actual", precioActual);
+        formulario.campo("Nuevo precio", nuevoPrecio);
+        formulario.alGuardar(() -> {
+            BigDecimal precio = leerPrecio(nuevoPrecio.getText());
+            formulario.ejecutar(this, () -> {
+                contexto.catalogos().actualizarPrecio(opcion.id(), precio);
+                return null;
+            }, "Precio del servicio actualizado.");
+        });
+        formulario.mostrar();
+    }
+
+    private static BigDecimal leerPrecio(String texto) {
+        String valor = texto == null ? "" : texto.strip();
+        if (!valor.matches("-?[0-9]+(?:[.,][0-9]+)?")) {
+            throw new DatosInvalidosException(
+                    "Ingresá un importe válido usando números y, opcionalmente, decimales.");
+        }
+        return new BigDecimal(valor.replace(',', '.'));
     }
 
     public void cerrar() {

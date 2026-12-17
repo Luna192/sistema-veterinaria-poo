@@ -30,8 +30,8 @@ class ContextoAplicacionTest {
 
         try (ContextoAplicacion contexto = ContextoAplicacion.abrir(conexion)) {
             assertEquals(4, contexto.getServicioCatalogos().listarServicios().size());
-            assertEquals(1, contexto.getServicioCatalogos().listarVeterinarios().size());
-            assertEquals(1, contexto.getServicioCatalogos().listarVacunas().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVeterinarios().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVacunas().size());
             assertTrue(contexto.getServicioClientes().listarClientes().isEmpty(),
                     "La apertura normal no debe crear clientes de ejemplo.");
             contexto.getServicioClientes().registrarCliente(
@@ -40,8 +40,8 @@ class ContextoAplicacionTest {
 
         try (ContextoAplicacion contexto = ContextoAplicacion.abrir(conexion)) {
             assertEquals(4, contexto.getServicioCatalogos().listarServicios().size());
-            assertEquals(1, contexto.getServicioCatalogos().listarVeterinarios().size());
-            assertEquals(1, contexto.getServicioCatalogos().listarVacunas().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVeterinarios().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVacunas().size());
             assertEquals(1, contexto.getServicioClientes().listarClientes().size(),
                     "El esquema update debe conservar los datos entre inicios normales.");
             assertEquals("900001", contexto.getServicioClientes()
@@ -139,12 +139,12 @@ class ContextoAplicacionTest {
                             .listarServicios().size());
 
             assertEquals(
-                    1,
+                    3,
                     contexto.getServicioCatalogos()
                             .listarVeterinarios().size());
 
             assertEquals(
-                    1,
+                    3,
                     contexto.getServicioCatalogos()
                             .listarVacunas().size());
 

@@ -15,12 +15,14 @@ import com.veterinaria.modelo.Turno;
 import com.veterinaria.modelo.Vacuna;
 import com.veterinaria.modelo.Vacunacion;
 import com.veterinaria.modelo.Veterinario;
+import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,18 +37,32 @@ class ServicioCatalogosTest {
 
     @Test
     void inicializaUnaSolaVezYRecuperaOpcionesAlReabrir() {
+        List<Long> idsVeterinariosIniciales;
         List<Long> idsIniciales;
+        List<Long> idsVacunasIniciales;
 
         try (EntityManagerFactory fabrica = crearFabrica("create")) {
             ServicioCatalogos servicio = new ServicioCatalogos(fabrica);
 
             servicio.inicializarDatos();
 
+            idsVeterinariosIniciales = servicio.listarVeterinarios().stream()
+                    .map(Opcion::id)
+                    .toList();
             idsIniciales = servicio.listarServicios().stream()
+                    .map(Opcion::id)
+                    .toList();
+            idsVacunasIniciales = servicio.listarVacunas().stream()
                     .map(Opcion::id)
                     .toList();
 
             servicio.inicializarDatos();
+            assertEquals(idsVeterinariosIniciales,
+                    servicio.listarVeterinarios().stream().map(Opcion::id).toList());
+            assertEquals(idsIniciales,
+                    servicio.listarServicios().stream().map(Opcion::id).toList());
+            assertEquals(idsVacunasIniciales,
+                    servicio.listarVacunas().stream().map(Opcion::id).toList());
         }
 
         List<Opcion<Veterinario>> veterinarios;
@@ -61,16 +77,20 @@ class ServicioCatalogosTest {
             vacunas = servicio.listarVacunas();
         }
 
-        assertEquals(1, veterinarios.size());
+        assertEquals(3, veterinarios.size());
         assertEquals(4, servicios.size());
-        assertEquals(1, vacunas.size());
+        assertEquals(3, vacunas.size());
 
+        assertEquals(idsVeterinariosIniciales,
+                veterinarios.stream().map(Opcion::id).toList());
         assertEquals(
                 idsIniciales,
                 servicios.stream().map(Opcion::id).toList());
+        assertEquals(idsVacunasIniciales,
+                vacunas.stream().map(Opcion::id).toList());
 
         assertNotNull(veterinarios.get(0).id());
-        assertNotNull(vacunas.get(0).id());
+        assertTrue(vacunas.stream().allMatch(opcion -> opcion.id() != null));
 
         assertTrue(
                 servicios.stream().allMatch(
@@ -78,15 +98,34 @@ class ServicioCatalogosTest {
 
         assertEquals(
                 "Sosa, Laura (MAT-123)",
-                veterinarios.get(0).toString());
+                veterinarios.stream()
+                        .filter(opcion -> opcion.valor().getMatricula()
+                                .equals("MAT-123"))
+                        .findFirst().orElseThrow().toString());
 
         assertEquals(
                 Set.of(Especialidad.CLINICA_GENERAL),
-                veterinarios.get(0).valor().getEspecialidades());
+                veterinarios.stream()
+                        .map(Opcion::valor)
+                        .filter(veterinario -> veterinario.getMatricula().equals("MAT-123"))
+                        .findFirst().orElseThrow().getEspecialidades());
 
         assertEquals(
                 "Antirrábica (Rabia)",
-                vacunas.get(0).toString());
+                vacunas.stream()
+                        .filter(opcion -> opcion.valor().getNombreComercial()
+                                .equals("Antirrábica"))
+                        .findFirst().orElseThrow().toString());
+        assertEquals(
+                Set.of("MAT-123", "MAT-124", "MAT-125"),
+                veterinarios.stream()
+                        .map(opcion -> opcion.valor().getMatricula())
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(
+                Set.of("Antirrábica", "Polivalente canina", "Triple felina"),
+                vacunas.stream()
+                        .map(opcion -> opcion.valor().getNombreComercial())
+                        .collect(java.util.stream.Collectors.toSet()));
 
         assertTrue(servicios.stream().anyMatch(
                 opcion -> opcion.valor() instanceof ConsultaMedica));
@@ -114,15 +153,22 @@ class ServicioCatalogosTest {
     @Test
     void conservaDatosExistentesYCompletaServiciosFaltantes() {
         Long veterinarioId;
+        Long veterinarioInicialId;
         Long sinEspecialidadesId;
         Long consultaId;
         Long vacunaId;
+        Long vacunaExternaId;
 
         try (EntityManagerFactory fabrica = crearFabrica("create")) {
             try (EntityManager em = fabrica.createEntityManager()) {
                 em.getTransaction().begin();
 
                 try {
+                    Veterinario veterinarioInicial = new Veterinario(
+                            "MAT-123", "Laura editada", "Apellido conservado");
+                    veterinarioInicial.agregarEspecialidad(
+                            Especialidad.CARDIOLOGIA);
+
                     Veterinario veterinario = new Veterinario(
                             "MAT-900", "Carla", "Ruiz");
 
@@ -141,20 +187,27 @@ class ServicioCatalogosTest {
                             35);
 
                     Vacuna vacuna = new Vacuna(
+                            "Antirrábica", "Rabia modificada", 24);
+                    Vacuna vacunaExterna = new Vacuna(
                             "Vacuna existente", "Enfermedad X", 6);
 
+                    em.persist(veterinarioInicial);
                     em.persist(veterinario);
                     em.persist(sinEspecialidades);
                     em.persist(consulta);
                     em.persist(vacuna);
+                    em.persist(vacunaExterna);
 
                     em.getTransaction().commit();
 
+                    veterinarioInicialId =
+                            identificador(fabrica, veterinarioInicial);
                     veterinarioId = identificador(fabrica, veterinario);
                     sinEspecialidadesId =
                             identificador(fabrica, sinEspecialidades);
                     consultaId = identificador(fabrica, consulta);
                     vacunaId = identificador(fabrica, vacuna);
+                    vacunaExternaId = identificador(fabrica, vacunaExterna);
 
                 } catch (RuntimeException e) {
                     if (em.getTransaction().isActive()) {
@@ -180,9 +233,21 @@ class ServicioCatalogosTest {
             vacunas = servicio.listarVacunas();
         }
 
-        assertEquals(2, veterinarios.size());
+        assertEquals(5, veterinarios.size());
         assertEquals(4, servicios.size());
-        assertEquals(1, vacunas.size());
+        assertEquals(4, vacunas.size());
+
+        Veterinario veterinarioInicialConservado = veterinarios.stream()
+                .filter(opcion -> opcion.id().equals(veterinarioInicialId))
+                .findFirst().orElseThrow().valor();
+        assertEquals("Laura editada", veterinarioInicialConservado.getNombre());
+        assertEquals("Apellido conservado",
+                veterinarioInicialConservado.getApellido());
+        assertEquals(Set.of(Especialidad.CARDIOLOGIA),
+                veterinarioInicialConservado.getEspecialidades());
+        assertEquals(1, veterinarios.stream()
+                .filter(opcion -> opcion.valor().getMatricula().equals("MAT-123"))
+                .count());
 
         Veterinario recuperado = veterinarios.stream()
                 .filter(opcion -> opcion.id().equals(veterinarioId))
@@ -220,15 +285,119 @@ class ServicioCatalogosTest {
                 new BigDecimal("12345.678")
                         .compareTo(consulta.calcularImporte()));
 
-        assertEquals(vacunaId, vacunas.get(0).id());
+        Vacuna vacunaInicialConservada = vacunas.stream()
+                .filter(opcion -> opcion.id().equals(vacunaId))
+                .findFirst().orElseThrow().valor();
+        assertEquals("Rabia modificada",
+                vacunaInicialConservada.getEnfermedadQuePreviene());
+        assertEquals(24, vacunaInicialConservada.getPeriodicidadMeses());
+        Vacuna vacunaExternaConservada = vacunas.stream()
+                .filter(opcion -> opcion.id().equals(vacunaExternaId))
+                .findFirst().orElseThrow().valor();
+        assertEquals("Vacuna existente",
+                vacunaExternaConservada.getNombreComercial());
+        assertEquals(6, vacunaExternaConservada.getPeriodicidadMeses());
+        assertEquals(1, vacunas.stream()
+                .filter(opcion -> opcion.valor().getNombreComercial()
+                        .equals("Antirrábica"))
+                .count());
+    }
 
-        assertEquals(
-                "Vacuna existente",
-                vacunas.get(0).valor().getNombreComercial());
+    @Test
+    void actualizaPrecioConBigDecimalLoPersisteYRechazaValoresInvalidos() {
+        Long servicioId;
+        BigDecimal precioNuevo = new BigDecimal("25000.75");
 
-        assertEquals(
-                6,
-                vacunas.get(0).valor().getPeriodicidadMeses());
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            ServicioCatalogos catalogos = new ServicioCatalogos(fabrica);
+            catalogos.inicializarDatos();
+            servicioId = catalogos.listarServicios().stream()
+                    .filter(opcion -> opcion.valor() instanceof ConsultaMedica)
+                    .findFirst().orElseThrow().id();
+
+            catalogos.actualizarPrecio(servicioId, precioNuevo);
+            assertEquals(0, precioNuevo.compareTo(precio(catalogos, servicioId)));
+            assertThrows(DatosInvalidosException.class,
+                    () -> catalogos.actualizarPrecio(
+                            servicioId, new BigDecimal("-0.01")));
+            assertThrows(DatosInvalidosException.class,
+                    () -> catalogos.actualizarPrecio(servicioId, null));
+            assertEquals(0, precioNuevo.compareTo(precio(catalogos, servicioId)));
+        }
+
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            assertEquals(0, precioNuevo.compareTo(
+                    precio(new ServicioCatalogos(fabrica), servicioId)));
+        }
+    }
+
+    @Test
+    void permiteGuardarPrecioCeroCuandoElDominioLoAdmite() {
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            ServicioCatalogos catalogos = new ServicioCatalogos(fabrica);
+            catalogos.inicializarDatos();
+            Long servicioId = catalogos.listarServicios().get(0).id();
+
+            catalogos.actualizarPrecio(servicioId, BigDecimal.ZERO);
+
+            assertEquals(0, BigDecimal.ZERO.compareTo(
+                    precio(catalogos, servicioId)));
+        }
+    }
+
+    @Test
+    void actualizarPrecioConservaTurnosAnterioresYLoAplicaANuevos() {
+        Long turnoAnteriorId;
+        Long turnoNuevoId;
+        Long servicioId;
+        BigDecimal precioAnterior = new BigDecimal("20000");
+        BigDecimal precioNuevo = new BigDecimal("31500.50");
+
+        try (EntityManagerFactory fabrica = crearFabrica("create")) {
+            ServicioCatalogos catalogos = new ServicioCatalogos(fabrica);
+            catalogos.inicializarDatos();
+            servicioId = catalogos.listarServicios().stream()
+                    .filter(opcion -> opcion.valor() instanceof ConsultaMedica)
+                    .findFirst().orElseThrow().id();
+
+            ServicioClientes clientes = new ServicioClientes(fabrica);
+            Cliente cliente = clientes.registrarCliente(
+                    "Ana", "Pérez", "30123458", "3764000000", "");
+            clientes.registrarMascota(cliente.getId(), "PRECIO-01", "Milo",
+                    Especie.PERRO, "", LocalDate.now().minusYears(2));
+            Long veterinarioId = catalogos.listarVeterinarios().get(0).id();
+            ServicioTurnos turnos = new ServicioTurnos(fabrica);
+            LocalDateTime inicio = LocalDate.now().plusDays(4).atTime(10, 0);
+
+            Turno turnoAnterior = turnos.registrarTurno(
+                    cliente.getId(), "PRECIO-01", veterinarioId,
+                    List.of(new ServicioSolicitado(servicioId, null)), inicio);
+            turnoAnteriorId = identificador(fabrica, turnoAnterior);
+
+            catalogos.actualizarPrecio(servicioId, precioNuevo);
+
+            Turno turnoNuevo = turnos.registrarTurno(
+                    cliente.getId(), "PRECIO-01", veterinarioId,
+                    List.of(new ServicioSolicitado(servicioId, null)),
+                    inicio.plusHours(2));
+            turnoNuevoId = identificador(fabrica, turnoNuevo);
+
+            assertEquals(0, precioAnterior.compareTo(
+                    turnos.consultarTurno(turnoAnteriorId).getDetalles().get(0)
+                            .getPrecioCongelado()));
+            assertEquals(0, precioNuevo.compareTo(
+                    turnoNuevo.getDetalles().get(0).getPrecioCongelado()));
+        }
+
+        try (EntityManagerFactory fabrica = crearFabrica("validate")) {
+            ServicioTurnos turnos = new ServicioTurnos(fabrica);
+            assertEquals(0, precioAnterior.compareTo(
+                    turnos.consultarTurno(turnoAnteriorId).calcularImporte()));
+            assertEquals(0, precioNuevo.compareTo(
+                    turnos.consultarTurno(turnoNuevoId).calcularImporte()));
+            assertEquals(0, precioNuevo.compareTo(
+                    precio(new ServicioCatalogos(fabrica), servicioId)));
+        }
     }
 
     @Test
@@ -360,6 +529,13 @@ class ServicioCatalogosTest {
 
         return (Long) fabrica.getPersistenceUnitUtil()
                 .getIdentifier(entidad);
+    }
+
+    private BigDecimal precio(ServicioCatalogos catalogos, Long servicioId) {
+        return catalogos.listarServicios().stream()
+                .filter(opcion -> opcion.id().equals(servicioId))
+                .findFirst().orElseThrow()
+                .valor().calcularImporte();
     }
 
     private EntityManagerFactory crearFabrica(String accionEsquema) {
