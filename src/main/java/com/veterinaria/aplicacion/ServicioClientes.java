@@ -17,9 +17,8 @@ public class ServicioClientes {
 
     public ServicioClientes(EntityManagerFactory fabrica) {
         this.fabrica = Objects.requireNonNull(
-            fabrica,
-            "La fábrica de EntityManager es obligatoria."
-        );
+                fabrica,
+                "La fábrica de EntityManager es obligatoria.");
     }
 
     public Cliente registrarCliente(
@@ -34,11 +33,17 @@ public class ServicioClientes {
 
             try {
                 Cliente nuevo = new Cliente(
-                    nombre, apellido, dni, telefono, email
-                );
+                        nombre, apellido, dni, telefono, email);
 
-                RepositorioClientes repositorio =
-                    new RepositorioClientes(em);
+                RepositorioClientes repositorio = new RepositorioClientes(em);
+
+                boolean dniExiste = repositorio.listar().stream()
+                        .anyMatch(c -> c.getDni().equals(nuevo.getDni()));
+
+                if (dniExiste) {
+                    throw new DatosInvalidosException(
+                            "Ya existe un cliente con ese DNI.");
+                }
 
                 repositorio.guardar(nuevo);
 
@@ -57,8 +62,7 @@ public class ServicioClientes {
 
     public List<Cliente> listarClientes() {
         try (EntityManager em = fabrica.createEntityManager()) {
-            RepositorioClientes repositorio =
-                new RepositorioClientes(em);
+            RepositorioClientes repositorio = new RepositorioClientes(em);
 
             return repositorio.listar();
         }
@@ -76,13 +80,11 @@ public class ServicioClientes {
             em.getTransaction().begin();
 
             try {
-                RepositorioClientes repositorio =
-                    new RepositorioClientes(em);
+                RepositorioClientes repositorio = new RepositorioClientes(em);
 
                 Cliente cliente = repositorio.buscarPorId(clienteId)
-                    .orElseThrow(() -> new DatosInvalidosException(
-                        "El cliente no existe."
-                    ));
+                        .orElseThrow(() -> new DatosInvalidosException(
+                                "El cliente no existe."));
 
                 RegistroClientes registro = new RegistroClientes();
 
@@ -91,13 +93,12 @@ public class ServicioClientes {
                 }
 
                 Mascota nueva = registro.registrarMascota(
-                    cliente,
-                    numeroFicha,
-                    nombre,
-                    especie,
-                    raza,
-                    fechaNacimiento
-                );
+                        cliente,
+                        numeroFicha,
+                        nombre,
+                        especie,
+                        raza,
+                        fechaNacimiento);
 
                 em.getTransaction().commit();
                 return nueva;
@@ -121,13 +122,11 @@ public class ServicioClientes {
             em.getTransaction().begin();
 
             try {
-                RepositorioClientes repositorio =
-                    new RepositorioClientes(em);
+                RepositorioClientes repositorio = new RepositorioClientes(em);
 
                 Cliente cliente = repositorio.buscarPorId(clienteId)
-                    .orElseThrow(() -> new DatosInvalidosException(
-                        "El cliente no existe."
-                    ));
+                        .orElseThrow(() -> new DatosInvalidosException(
+                                "El cliente no existe."));
 
                 cliente.actualizarContacto(telefono, email);
 
@@ -156,16 +155,13 @@ public class ServicioClientes {
             em.getTransaction().begin();
 
             try {
-                RepositorioClientes repositorio =
-                    new RepositorioClientes(em);
+                RepositorioClientes repositorio = new RepositorioClientes(em);
 
                 Mascota mascota = buscarMascota(
-                    repositorio, clienteId, numeroFicha
-                );
+                        repositorio, clienteId, numeroFicha);
 
                 mascota.editarDatos(
-                    nombre, especie, raza, fechaNacimiento
-                );
+                        nombre, especie, raza, fechaNacimiento);
 
                 em.getTransaction().commit();
                 return mascota;
@@ -188,12 +184,10 @@ public class ServicioClientes {
             em.getTransaction().begin();
 
             try {
-                RepositorioClientes repositorio =
-                    new RepositorioClientes(em);
+                RepositorioClientes repositorio = new RepositorioClientes(em);
 
                 Mascota mascota = buscarMascota(
-                    repositorio, clienteId, numeroFicha
-                );
+                        repositorio, clienteId, numeroFicha);
 
                 mascota.darDeBaja();
 
@@ -216,24 +210,19 @@ public class ServicioClientes {
 
         if (numeroFicha == null || numeroFicha.isBlank()) {
             throw new DatosInvalidosException(
-                "El número de ficha es obligatorio."
-            );
+                    "El número de ficha es obligatorio.");
         }
 
         Cliente cliente = repositorio.buscarPorId(clienteId)
-            .orElseThrow(() -> new DatosInvalidosException(
-                "El cliente no existe."
-            ));
+                .orElseThrow(() -> new DatosInvalidosException(
+                        "El cliente no existe."));
 
         String ficha = numeroFicha.strip();
 
         return cliente.getMascotas().stream()
-            .filter(mascota ->
-                mascota.getNumeroFicha().equals(ficha)
-            )
-            .findFirst()
-            .orElseThrow(() -> new DatosInvalidosException(
-                "No existe una mascota con esa ficha para el cliente."
-            ));
+                .filter(mascota -> mascota.getNumeroFicha().equals(ficha))
+                .findFirst()
+                .orElseThrow(() -> new DatosInvalidosException(
+                        "No existe una mascota con esa ficha para el cliente."));
     }
 }

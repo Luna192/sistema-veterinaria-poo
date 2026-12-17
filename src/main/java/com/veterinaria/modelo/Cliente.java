@@ -28,7 +28,7 @@ public class Cliente {              // Clase que representa a un cliente de la v
     @Column(nullable = false)
     private String apellido;
 
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true)
     private String dni;
 
     @Column(nullable = false)
