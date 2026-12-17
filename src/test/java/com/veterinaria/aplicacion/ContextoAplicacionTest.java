@@ -1,5 +1,8 @@
 package com.veterinaria.aplicacion;
 
+import jakarta.persistence.Persistence;
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.AplicacionVacuna;
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.Especie;
@@ -20,6 +23,31 @@ class ContextoAplicacionTest {
 
     @TempDir
     Path carpetaTemporal;
+
+    @Test
+    void configuracionNormalInicializaCatalogosSinDatosDemostrativosYConservaLosDatos() {
+        Map<String, Object> conexion = propiedadesConexion();
+
+        try (ContextoAplicacion contexto = ContextoAplicacion.abrir(conexion)) {
+            assertEquals(4, contexto.getServicioCatalogos().listarServicios().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVeterinarios().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVacunas().size());
+            assertTrue(contexto.getServicioClientes().listarClientes().isEmpty(),
+                    "La apertura normal no debe crear clientes de ejemplo.");
+            contexto.getServicioClientes().registrarCliente(
+                    "Dato", "Persistente", "900001", "3764000000", "");
+        }
+
+        try (ContextoAplicacion contexto = ContextoAplicacion.abrir(conexion)) {
+            assertEquals(4, contexto.getServicioCatalogos().listarServicios().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVeterinarios().size());
+            assertEquals(3, contexto.getServicioCatalogos().listarVacunas().size());
+            assertEquals(1, contexto.getServicioClientes().listarClientes().size(),
+                    "El esquema update debe conservar los datos entre inicios normales.");
+            assertEquals("900001", contexto.getServicioClientes()
+                    .listarClientes().get(0).getDni());
+        }
+    }
 
     @Test
     void abreInicializaYCierraConservandoLosDatosAlReabrir() {
@@ -89,9 +117,11 @@ class ContextoAplicacionTest {
 
             turnos.confirmarTurno(turnoId);
 
+            try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", propiedades("validate"))) {
+                transcurrirReserva(fabrica, turnoId);
+            }
             contexto.getServicioVacunaciones().registrarConTurno(
                     turnoId, 1, vacunaId, hoy);
-
             turnos.marcarAtendido(turnoId);
         }
 
@@ -108,12 +138,12 @@ class ContextoAplicacionTest {
                             .listarServicios().size());
 
             assertEquals(
-                    1,
+                    3,
                     contexto.getServicioCatalogos()
                             .listarVeterinarios().size());
 
             assertEquals(
-                    1,
+                    3,
                     contexto.getServicioCatalogos()
                             .listarVacunas().size());
 
@@ -182,6 +212,12 @@ class ContextoAplicacionTest {
     private Map<String, Object> propiedades(
             String accionEsquema) {
 
+        Map<String, Object> propiedades = new java.util.HashMap<>(propiedadesConexion());
+        propiedades.put("hibernate.hbm2ddl.auto", accionEsquema);
+        return Map.copyOf(propiedades);
+    }
+
+    private Map<String, Object> propiedadesConexion() {
         String url = "jdbc:h2:file:"
                 + carpetaTemporal.resolve("contexto-aplicacion")
                         .toAbsolutePath()
@@ -190,7 +226,6 @@ class ContextoAplicacionTest {
 
         return Map.of(
                 "jakarta.persistence.jdbc.url", url,
-                "hibernate.hbm2ddl.auto", accionEsquema,
                 "hibernate.show_sql", "false");
     }
 }

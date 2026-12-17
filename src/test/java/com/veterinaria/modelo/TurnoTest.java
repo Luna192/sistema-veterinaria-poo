@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import com.veterinaria.modelo.excepciones.EntidadInactivaException;
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
 
 class TurnoTest {
 
@@ -258,6 +259,7 @@ class TurnoTest {
                 assertEquals(EstadoTurno.PENDIENTE, turno.getEstado());
 
                 turno.confirmar();
+                transcurrirReserva(turno);
 
                 assertThrows(DatosInvalidosException.class, turno::marcarAtendido);
                 assertEquals(EstadoTurno.CONFIRMADO, turno.getEstado());
@@ -303,6 +305,7 @@ class TurnoTest {
                 assertTrue(detalle.getTratamiento().isEmpty());
                 assertEquals(EstadoTurno.CONFIRMADO, turno.getEstado());
 
+                transcurrirReserva(turno);
                 assertDoesNotThrow(turno::marcarAtendido);
                 assertEquals(EstadoTurno.ATENDIDO, turno.getEstado());
         }
@@ -335,6 +338,7 @@ class TurnoTest {
                                 inicio.plusHours(1));
 
                 confirmado.confirmar();
+                transcurrirReserva(confirmado);
                 confirmado.registrarResultado(
                                 detalleConfirmado, "Sin alteraciones", "");
 

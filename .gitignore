@@ -21,10 +21,5 @@ target/
 .DS_Store
 Thumbs.db
 
-# AI
-AGENTS.md
-
-dc.json
-
 # Base de datos local
 /datos/

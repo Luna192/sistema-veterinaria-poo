@@ -8,14 +8,19 @@ import com.veterinaria.modelo.Servicio;
 import com.veterinaria.modelo.Vacuna;
 import com.veterinaria.modelo.Vacunacion;
 import com.veterinaria.modelo.Veterinario;
+import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import com.veterinaria.persistencia.RepositorioCatalogos;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
+
+// Clase de servicio para manejar operaciones relacionadas con los catálogos de la veterinaria.
 public class ServicioCatalogos {
 
     private final EntityManagerFactory fabrica;
@@ -44,6 +49,26 @@ public class ServicioCatalogos {
         }
     }
 
+    public void actualizarPrecio(Long servicioId, BigDecimal nuevoPrecio) {
+        try (EntityManager em = fabrica.createEntityManager()) {
+            em.getTransaction().begin();
+
+            try {
+                Servicio servicio = new RepositorioCatalogos(em)
+                        .buscarServicioPorId(servicioId)
+                        .orElseThrow(() -> new DatosInvalidosException(
+                                "El servicio no existe."));
+                servicio.actualizarPrecio(nuevoPrecio);
+                em.getTransaction().commit();
+            } catch (RuntimeException e) {
+                if (em.getTransaction().isActive()) {
+                    em.getTransaction().rollback();
+                }
+                throw e;
+            }
+        }
+    }
+
     public List<Opcion<Vacuna>> listarVacunas() {
         try (EntityManager em = fabrica.createEntityManager()) {
             return opciones(
@@ -53,27 +78,27 @@ public class ServicioCatalogos {
         }
     }
 
-    public void inicializarDatos() {
+    public void inicializarDatos() {                                // Método para inicializar datos en la base de datos si no existen registros
         try (EntityManager em = fabrica.createEntityManager()) {
             em.getTransaction().begin();
 
-            try {
+            try {                                                    // Se verifica si ya existen datos en la base de datos antes de agregar nuevos registros
                 RepositorioCatalogos repositorio =
                         new RepositorioCatalogos(em);
 
-                if (repositorio.listarVeterinarios().isEmpty()) {
-                    Veterinario veterinario = new Veterinario(
-                            "MAT-123", "Laura", "Sosa");
-
-                    veterinario.agregarEspecialidad(
-                            Especialidad.CLINICA_GENERAL);
-
-                    em.persist(veterinario);
+                Set<String> matriculasExistentes = new HashSet<>(
+                        repositorio.listarVeterinarios().stream()
+                                .map(Veterinario::getMatricula)
+                                .toList());
+                for (Veterinario veterinario : veterinariosIniciales()) {
+                    if (matriculasExistentes.add(veterinario.getMatricula())) {
+                        em.persist(veterinario);
+                    }
                 }
 
-                List<Servicio> servicios = repositorio.listarServicios();
+                List<Servicio> servicios = repositorio.listarServicios(); // Verifica si los servicios ya existen antes de agregarlos
 
-                if (servicios.stream().noneMatch(
+                if (servicios.stream().noneMatch(                        // Si no existe un servicio de consulta médica, se agrega uno nuevo
                         ConsultaMedica.class::isInstance)) {
                     em.persist(new ConsultaMedica(
                             "Consulta médica",
@@ -106,14 +131,19 @@ public class ServicioCatalogos {
                             10));
                 }
 
-                if (repositorio.listarVacunas().isEmpty()) {
-                    em.persist(new Vacuna(
-                            "Antirrábica", "Rabia", 12));
+                Set<String> nombresVacunasExistentes = new HashSet<>(
+                        repositorio.listarVacunas().stream()
+                                .map(Vacuna::getNombreComercial)
+                                .toList());
+                for (Vacuna vacuna : vacunasIniciales()) {
+                    if (nombresVacunasExistentes.add(vacuna.getNombreComercial())) {
+                        em.persist(vacuna);
+                    }
                 }
 
                 em.getTransaction().commit();
 
-            } catch (RuntimeException e) {
+            } catch (RuntimeException e) {                // Si ocurre un error durante la transacción, se realiza un rollback para mantener la integridad de los datos
                 if (em.getTransaction().isActive()) {
                     em.getTransaction().rollback();
                 }
@@ -121,6 +151,40 @@ public class ServicioCatalogos {
                 throw e;
             }
         }
+    }
+
+    private static List<Veterinario> veterinariosIniciales() {
+        return List.of(
+                veterinarioInicial(
+                        "MAT-123", "Laura", "Sosa",
+                        Especialidad.CLINICA_GENERAL),
+                veterinarioInicial(
+                        "MAT-124", "Mateo", "Rivera",
+                        Especialidad.CIRUGIA),
+                veterinarioInicial(
+                        "MAT-125", "Paula", "Acosta",
+                        Especialidad.DERMATOLOGIA));
+    }
+
+    private static Veterinario veterinarioInicial(
+            String matricula,
+            String nombre,
+            String apellido,
+            Especialidad... especialidades) {
+        Veterinario veterinario = new Veterinario(matricula, nombre, apellido);
+        for (Especialidad especialidad : especialidades) {
+            veterinario.agregarEspecialidad(especialidad);
+        }
+        return veterinario;
+    }
+
+    private static List<Vacuna> vacunasIniciales() {
+        return List.of(
+                new Vacuna("Antirrábica", "Rabia", 12),
+                new Vacuna("Polivalente canina",
+                        "Moquillo y parvovirosis", 12),
+                new Vacuna("Triple felina",
+                        "Panleucopenia, rinotraqueítis y calicivirosis", 12));
     }
 
     private <T> List<Opcion<T>> opciones(

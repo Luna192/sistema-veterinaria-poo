@@ -1,5 +1,7 @@
 package com.veterinaria.aplicacion;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.Cliente;
 import com.veterinaria.modelo.ConsultaMedica;
 import com.veterinaria.modelo.Especie;
@@ -88,6 +90,7 @@ class HistorialAtencionesTest {
             Long otroId = identificador(fabrica, otraMascota);
 
             servicio.confirmarTurno(otroId);
+            transcurrirReserva(fabrica, otroId);
             servicio.marcarAtendido(otroId);
         }
 
@@ -105,7 +108,7 @@ class HistorialAtencionesTest {
         assertEquals(2, historial.size());
 
         assertEquals(
-                List.of(inicio, inicio.plusHours(3)),
+                List.of(inicio.minusDays(30), inicio.plusHours(3).minusDays(30)),
                 historial.stream()
                         .map(Turno::getFechaHoraInicio)
                         .toList());
@@ -191,6 +194,7 @@ class HistorialAtencionesTest {
         Long id = identificador(fabrica, turno);
 
         servicio.confirmarTurno(id);
+        transcurrirReserva(fabrica, id);
         servicio.registrarResultado(id, 0, diagnostico, "");
         servicio.marcarAtendido(id);
     }

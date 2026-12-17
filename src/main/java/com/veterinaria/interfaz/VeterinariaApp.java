@@ -2,7 +2,6 @@ package com.veterinaria.interfaz;
 
 import com.veterinaria.aplicacion.ContextoAplicacion;
 import java.util.Locale;
-import java.util.Map;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
@@ -18,8 +17,7 @@ public class VeterinariaApp extends Application {
     public void init() {
         Locale.setDefault(Locale.forLanguageTag("es-AR"));
         try {
-            contexto = new ContextoInterfaz(ContextoAplicacion.abrir(
-                    Map.of("hibernate.show_sql", "false")));
+            contexto = new ContextoInterfaz(ContextoAplicacion.abrir());
         } catch (Exception e) {
             errorInicio = e;
         }

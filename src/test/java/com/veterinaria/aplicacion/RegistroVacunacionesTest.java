@@ -1,5 +1,7 @@
 package com.veterinaria.aplicacion;
 
+import static com.veterinaria.soporte.TurnosDePrueba.transcurrirReserva;
+
 import com.veterinaria.modelo.*;
 import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import java.time.LocalDate;
@@ -170,6 +172,7 @@ class RegistroVacunacionesTest {
 
         turno.confirmar();
 
+        transcurrirReserva(turno);
         AplicacionVacuna aplicacion = registro.registrarConTurno(
                 turno, detalle, vacuna, hoy);
 
@@ -227,6 +230,7 @@ class RegistroVacunacionesTest {
 
         turno.confirmar();
 
+        transcurrirReserva(turno);
         AplicacionVacuna nueva = registro.registrarConTurno(
                 turno, detalle, vacuna, fechaRenovacion);
 

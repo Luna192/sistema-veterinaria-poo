@@ -2,42 +2,65 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.SVGPath?>
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.veterinaria.interfaz.PrincipalController" fx:id="raiz">
     <left>
-        <VBox prefWidth="225" minWidth="225" spacing="8" styleClass="sidebar">
-            <padding><Insets top="32" right="18" bottom="24" left="18"/></padding>
-            <Label text="VETMANAGER" styleClass="brand"/>
-            <Label text="Gestión veterinaria" styleClass="sidebar-caption"/>
-            <Region prefHeight="28"/>
-            <ToggleButton fx:id="navInicio" id="nav-inicio" text="Inicio" onAction="#irInicio" styleClass="nav-button" maxWidth="Infinity"/>
-            <ToggleButton fx:id="navClientes" id="nav-clientes" text="Clientes y mascotas" onAction="#irClientes" styleClass="nav-button" maxWidth="Infinity"/>
-            <ToggleButton fx:id="navTurnos" id="nav-turnos" text="Turnos" onAction="#irTurnos" styleClass="nav-button" maxWidth="Infinity"/>
-            <ToggleButton fx:id="navHistorial" id="nav-historial" text="Historial y vacunas" onAction="#irHistorial" styleClass="nav-button" maxWidth="Infinity"/>
+        <VBox prefWidth="240" minWidth="220" maxWidth="260" spacing="8" styleClass="sidebar">
+            <padding><Insets top="24" right="16" bottom="20" left="16"/></padding>
+            <HBox alignment="CENTER_LEFT" spacing="10" styleClass="brand-lockup">
+                <StackPane id="marca-vetmanager" minWidth="38" prefWidth="38" maxWidth="38"
+                           minHeight="38" prefHeight="38" maxHeight="38" styleClass="brand-mark">
+                    <SVGPath content="M14 4 H18 V11 H25 V15 H18 V22 H14 V15 H7 V11 H14 Z"
+                             styleClass="brand-mark-icon"/>
+                </StackPane>
+                <Label text="VetManager" styleClass="brand"/>
+            </HBox>
+            <Label text="GESTIÓN VETERINARIA" styleClass="sidebar-caption"/>
+            <Region prefHeight="16"/>
+            <ToggleButton fx:id="navInicio" id="nav-inicio" text="Inicio" onAction="#irInicio" styleClass="nav-button" maxWidth="Infinity">
+                <graphic><SVGPath content="M3 11 L12 3 L21 11 V21 H14 V15 H10 V21 H3 Z" styleClass="nav-icon"/></graphic>
+            </ToggleButton>
+            <ToggleButton fx:id="navClientes" id="nav-clientes" text="Clientes y mascotas" onAction="#irClientes" styleClass="nav-button" maxWidth="Infinity">
+                <graphic><SVGPath content="M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M3 21 V19 A4 4 0 0 1 7 15 H12 A4 4 0 0 1 16 19 V21 M16 4 A4 4 0 0 1 16 11 M17 15 H18 A3 3 0 0 1 21 18 V21" styleClass="nav-icon"/></graphic>
+            </ToggleButton>
+            <ToggleButton fx:id="navTurnos" id="nav-turnos" text="Turnos" onAction="#irTurnos" styleClass="nav-button" maxWidth="Infinity">
+                <graphic><SVGPath content="M4 6 H20 V21 H4 Z M8 3 V8 M16 3 V8 M4 11 H20 M8 15 H10 M14 15 H16" styleClass="nav-icon"/></graphic>
+            </ToggleButton>
+            <ToggleButton fx:id="navHistorial" id="nav-historial" text="Historial médico" onAction="#irHistorial" styleClass="nav-button" maxWidth="Infinity">
+                <graphic><SVGPath content="M4 4 H20 V21 H4 Z M8 3 V6 M16 3 V6 M7 11 H17 M7 15 H17 M7 18 H13" styleClass="nav-icon"/></graphic>
+            </ToggleButton>
+            <ToggleButton fx:id="navVacunaciones" id="nav-vacunaciones" text="Vacunaciones" onAction="#irVacunaciones" styleClass="nav-button" maxWidth="Infinity">
+                <graphic><SVGPath content="M14 4 L20 10 M11 7 L17 13 M9 9 L15 15 M5 13 L11 19 M3 21 L8 16 M12 4 L20 12 M18 3 L21 6" styleClass="nav-icon"/></graphic>
+            </ToggleButton>
             <Region prefHeight="12"/>
             <Separator/>
-            <ToggleButton fx:id="navCatalogos" id="nav-catalogos" text="Catálogos" onAction="#irCatalogos" styleClass="nav-button" maxWidth="Infinity"/>
+            <ToggleButton fx:id="navCatalogos" id="nav-catalogos" text="Configuración" onAction="#irCatalogos" styleClass="nav-button" maxWidth="Infinity">
+                <graphic><SVGPath content="M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 V4 M12 20 V22 M2 12 H4 M20 12 H22 M5 5 L6.5 6.5 M17.5 17.5 L19 19 M19 5 L17.5 6.5 M6.5 17.5 L5 19" styleClass="nav-icon"/></graphic>
+            </ToggleButton>
             <Region VBox.vgrow="ALWAYS"/>
             <Label text="Clientes · Atención · Seguimiento" wrapText="true" styleClass="sidebar-caption"/>
         </VBox>
     </left>
     <center>
         <VBox>
-            <HBox alignment="CENTER_LEFT" spacing="16" styleClass="topbar">
-                <padding><Insets top="16" right="28" bottom="16" left="28"/></padding>
+            <HBox alignment="CENTER_LEFT" spacing="12" styleClass="topbar">
+                <padding><Insets top="16" right="24" bottom="16" left="24"/></padding>
                 <Label text="CLÍNICA VETERINARIA" styleClass="eyebrow"/>
                 <Region HBox.hgrow="ALWAYS"/>
-                <Label fx:id="fechaActual"/>
-                <Button text="Actualizar" id="actualizar" onAction="#actualizar"/>
+                <Label fx:id="fechaActual" id="fecha-actual"/>
+                <Button text="Actualizar datos" id="actualizar" onAction="#actualizar">
+                    <tooltip>
+                        <Tooltip text="Volver a consultar la información guardada"/>
+                    </tooltip>
+                </Button>
             </HBox>
             <StackPane fx:id="contenido" VBox.vgrow="ALWAYS"/>
+            <HBox spacing="12" alignment="CENTER_LEFT" styleClass="statusbar">
+                <padding><Insets top="9" right="20" bottom="9" left="20"/></padding>
+                <ProgressIndicator fx:id="progreso" prefWidth="18" prefHeight="18"/>
+                <Label fx:id="estado" id="estado-aplicacion" text="Iniciando…"/>
+            </HBox>
         </VBox>
     </center>
-    <bottom>
-        <HBox spacing="12" alignment="CENTER_LEFT" styleClass="statusbar">
-            <padding><Insets top="9" right="24" bottom="9" left="24"/></padding>
-            <ProgressIndicator fx:id="progreso" prefWidth="18" prefHeight="18"/>
-            <Label fx:id="estado" id="estado-aplicacion" text="Iniciando…"/>
-        </HBox>
-    </bottom>
 </BorderPane>
