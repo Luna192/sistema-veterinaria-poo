@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
+
+// Clase de servicio para manejar operaciones relacionadas con los catálogos de la veterinaria.
 public class ServicioCatalogos {
 
     private final EntityManagerFactory fabrica;
@@ -53,11 +55,11 @@ public class ServicioCatalogos {
         }
     }
 
-    public void inicializarDatos() {
+    public void inicializarDatos() {                                // Método para inicializar datos en la base de datos si no existen registros
         try (EntityManager em = fabrica.createEntityManager()) {
             em.getTransaction().begin();
 
-            try {
+            try {                                                    // Se verifica si ya existen datos en la base de datos antes de agregar nuevos registros
                 RepositorioCatalogos repositorio =
                         new RepositorioCatalogos(em);
 
@@ -71,9 +73,9 @@ public class ServicioCatalogos {
                     em.persist(veterinario);
                 }
 
-                List<Servicio> servicios = repositorio.listarServicios();
+                List<Servicio> servicios = repositorio.listarServicios(); // Verifica si los servicios ya existen antes de agregarlos
 
-                if (servicios.stream().noneMatch(
+                if (servicios.stream().noneMatch(                        // Si no existe un servicio de consulta médica, se agrega uno nuevo
                         ConsultaMedica.class::isInstance)) {
                     em.persist(new ConsultaMedica(
                             "Consulta médica",
@@ -113,7 +115,7 @@ public class ServicioCatalogos {
 
                 em.getTransaction().commit();
 
-            } catch (RuntimeException e) {
+            } catch (RuntimeException e) {                // Si ocurre un error durante la transacción, se realiza un rollback para mantener la integridad de los datos
                 if (em.getTransaction().isActive()) {
                     em.getTransaction().rollback();
                 }
