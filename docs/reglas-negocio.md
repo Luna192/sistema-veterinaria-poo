@@ -94,3 +94,5 @@
 - **RN-GUA-07. Intervalos contiguos:** si una estadía termina exactamente cuando comienza otra, pueden utilizar el mismo lugar.
 - **RN-GUA-08. Control de cupo:** el cupo se controla por horarios, no por cantidad total de mascotas recibidas durante el día.
 - **RN-GUA-09. Exclusividad durante la estadía:** mientras una mascota se encuentra en guardería, no puede recibir otros servicios durante ese intervalo de estadía.
+- **RN-GUA-10. Horario de estadía:** el ingreso y el retiro deben ocurrir el mismo día, dentro del horario de 08:00 a 21:00. Se permite el retiro exactamente a las 21:00. La estadía debe tener una duración positiva.
+- **RN-GUA-11. Duración de la reserva:** el usuario selecciona la hora de retiro y el sistema calcula los minutos de estadía a partir del ingreso. Si hay servicios anteriores en el turno, la guardería comienza cuando estos terminan. El formulario muestra la duración en horas y minutos; si se modifica el inicio o el orden, conserva el retiro elegido y vuelve a calcular la duración, rechazando intervalos inválidos.

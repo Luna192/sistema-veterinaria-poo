@@ -5,7 +5,6 @@ import com.veterinaria.modelo.*;
 import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import java.math.BigDecimal;
 import java.time.*;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -38,7 +37,7 @@ public final class TurnosController {
         tabla.getColumns().add(columna("Fecha y hora", o -> o.valor().getFechaHoraInicio()
                 .format(FECHA) + " · " + o.valor().getFechaHoraInicio().format(
                         java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + " hs · "
-                + o.valor().calcularDuracionTotal() + " min"));
+                + duracionLegible(o.valor().calcularDuracionTotal())));
         tabla.getColumns().add(columna("Paciente / ficha", o -> o.valor().getMascota().getNombre()
                 + " · " + o.valor().getMascota().getNumeroFicha()));
         tabla.getColumns().add(columna("Propietario", o -> propietario(o.valor())));
@@ -232,7 +231,7 @@ public final class TurnosController {
             return;
         }
         Formulario formulario = new Formulario(principal, "Nuevo turno",
-                "El turno se crea PENDIENTE. Los servicios se realizan en el orden indicado y conservan su precio y duración al reservar.");
+                "Los servicios se realizan en el orden indicado. Para guardería elegí la hora de retiro; la estadía se calcula automáticamente.");
         ComboBox<FichaMascota> mascota = combo("turno-mascota", activas);
         ComboBox<Opcion<Veterinario>> veterinario = combo("turno-veterinario", principal.datos().veterinarios());
         veterinario.setDisable(true);
@@ -256,13 +255,31 @@ public final class TurnosController {
         ComboBox<Opcion<Servicio>> servicio = combo("turno-servicio", principal.datos().servicios());
         TextField observaciones = texto("turno-observaciones", "");
         observaciones.setPromptText("Indicaciones opcionales para este servicio…");
-        Spinner<Integer> duracion = new Spinner<>(1, 1439, 240);
-        duracion.setId("turno-duracion-guarderia");
-        duracion.setEditable(false);
-        Label ayudaGuarderia = etiqueta("Guardería: ingreso y salida el mismo día, sin pernocte. "
-                + "La capacidad y los solapamientos se validan al registrar el turno.", "alert-info");
-        Label detalleMascota = etiqueta("Seleccioná una mascota para ver su ficha y propietario.",
-                "turno-pet-preview");
+        Spinner<Integer> retiroHora = new Spinner<>(8, 21, 13);
+        retiroHora.setId("turno-retiro-guarderia-horas");
+        retiroHora.setEditable(false);
+        retiroHora.setPrefWidth(100);
+        retiroHora.setAccessibleText("Retiro de guardería, horas");
+        retiroHora.getValueFactory().setConverter(conversorDosDigitos());
+        Spinner<Integer> retiroMinuto = new Spinner<>(0, 59, 0);
+        retiroMinuto.setId("turno-retiro-guarderia-minutos");
+        retiroMinuto.setEditable(false);
+        retiroMinuto.setPrefWidth(100);
+        retiroMinuto.setAccessibleText("Retiro de guardería, minutos");
+        retiroMinuto.getValueFactory().setConverter(conversorDosDigitos());
+        Label ingresoGuarderia = etiqueta("", "field-label");
+        ingresoGuarderia.setId("turno-ingreso-guarderia");
+        Label duracionGuarderia = etiqueta("", "alert-info");
+        duracionGuarderia.setId("turno-duracion-guarderia");
+        VBox bloqueGuarderia = tarjeta(
+                etiqueta("Guardería · 08:00 a 21:00", "section-title"),
+                filaFlexible(etiqueta("Ingreso calculado", "field-label"), ingresoGuarderia),
+                filaFlexible(etiqueta("Hora de retiro", "field-label"),
+                        fila(retiroHora, etiqueta(":", "muted"), retiroMinuto)),
+                duracionGuarderia,
+                etiqueta("El ingreso coincide con el inicio del turno o con el fin de los servicios anteriores. Se admiten hasta 10 mascotas simultáneamente.", "muted"));
+        bloqueGuarderia.setId("turno-horario-guarderia");
+        Label detalleMascota = etiqueta("Seleccioná una mascota para ver su ficha y propietario.", "turno-pet-preview");
         detalleMascota.setId("turno-mascota-detalle");
         ListView<Prestacion> prestaciones = new ListView<>();
         prestaciones.setId("turno-prestaciones");
@@ -273,62 +290,146 @@ public final class TurnosController {
         resumen.setWrapText(true);
         resumen.setPrefRowCount(5);
         Label errorServicio = etiqueta("", "error-message");
+        errorServicio.setId("turno-error-servicio");
+        javafx.beans.property.BooleanProperty ajustando = new javafx.beans.property.SimpleBooleanProperty(false);
         Runnable recalcular = () -> {
+            if (ajustando.get()) return;
+            Prestacion elegida = prestaciones.getSelectionModel().getSelectedItem();
+            boolean guarderiaSeleccionada = servicio.getValue() != null && servicio.getValue().valor() instanceof Guarderia;
+            boolean editarGuarderia = elegida != null && elegida.servicio().valor() instanceof Guarderia;
+            boolean guarderiaPrimero = prestaciones.getItems().isEmpty() ? guarderiaSeleccionada
+                    : prestaciones.getItems().get(0).servicio().valor() instanceof Guarderia;
+            ajustando.set(true);
+            try {
+                SpinnerValueFactory.IntegerSpinnerValueFactory rangoHora =
+                        (SpinnerValueFactory.IntegerSpinnerValueFactory) hora.getValueFactory();
+                rangoHora.setMin(guarderiaPrimero ? HorarioGuarderia.APERTURA.getHour() : 0);
+                rangoHora.setMax(guarderiaPrimero ? HorarioGuarderia.CIERRE.getHour() - 1 : 23);
+                ((SpinnerValueFactory.IntegerSpinnerValueFactory) retiroMinuto.getValueFactory())
+                        .setMax(retiroHora.getValue() == HorarioGuarderia.CIERRE.getHour() ? 0 : 59);
+            } finally { ajustando.set(false); }
+            bloqueGuarderia.setVisible(guarderiaSeleccionada || editarGuarderia);
+            bloqueGuarderia.setManaged(bloqueGuarderia.isVisible());
             boolean requiere = prestaciones.getItems().stream().anyMatch(p -> p.servicio().valor().requiereVeterinario());
             veterinario.setDisable(!requiere);
             veterinario.setPromptText(requiere ? "Seleccionar profesional…" : "No requiere veterinario");
             if (mascota.getValue() != null) {
                 FichaMascota ficha = mascota.getValue();
                 Mascota paciente = ficha.mascota();
-                detalleMascota.setText(paciente.getNombre() + " · "
-                        + paciente.getNumeroFicha() + " · " + paciente.getEspecie()
-                        + (paciente.getRaza().isPresent()
-                                ? " · " + paciente.getRaza().orElseThrow() : "")
-                        + "\nPropietario: " + ficha.propietario());
+                detalleMascota.setText(paciente.getNombre() + " · " + paciente.getNumeroFicha() + " · " + paciente.getEspecie()
+                        + paciente.getRaza().map(r -> " · " + r).orElse("") + "\nPropietario: " + ficha.propietario());
             } else {
                 detalleMascota.setText("Seleccioná una mascota para ver su ficha y propietario.");
             }
-            BigDecimal total = BigDecimal.ZERO;
-            int minutosTotal = 0;
-            if (prestaciones.getItems().isEmpty()) {
-                resumen.setText("Agregá servicios para ver la duración y el total estimados.");
-                return;
-            }
-            LocalDateTime inicio;
             try {
-                LocalDate dia = fecha.getValue();
-                if (dia == null) throw new DateTimeParseException(
-                        "Indicá una fecha.", "", 0);
-                inicio = dia.atTime(LocalTime.of(hora.getValue(), minutoHora.getValue()));
-            } catch (java.time.DateTimeException e) {
-                resumen.setText("Indicá una fecha y una hora válidas para ver el cronograma.");
-                return;
+                LocalDateTime inicio = leerFecha(fecha).atTime(hora.getValue(), minutoHora.getValue());
+                int indice = editarGuarderia ? prestaciones.getSelectionModel().getSelectedIndex() : prestaciones.getItems().size();
+                LocalDateTime ingreso = inicio;
+                for (Prestacion p : prestaciones.getItems().subList(0, indice)) ingreso = finPrestacion(p, ingreso);
+                ingresoGuarderia.setText(ingreso.format(FECHA_HORA));
+                try {
+                    int minutos = HorarioGuarderia.calcularDuracion(ingreso,
+                            ingreso.toLocalDate().atTime(retiroHora.getValue(), retiroMinuto.getValue()));
+                    duracionGuarderia.setText("Estadía: " + duracionLegible(minutos));
+                } catch (DatosInvalidosException e) { duracionGuarderia.setText(e.getMessage()); }
+                if (prestaciones.getItems().isEmpty()) {
+                    resumen.setText("Agregá servicios para ver la duración y el total estimados.");
+                    return;
+                }
+                StringBuilder texto = new StringBuilder();
+                BigDecimal total = BigDecimal.ZERO;
+                LocalDateTime cursor = inicio;
+                for (Prestacion p : prestaciones.getItems()) {
+                    LocalDateTime fin = finPrestacion(p, cursor);
+                    texto.append(cursor.format(FECHA_HORA)).append(" → ").append(fin.format(FECHA_HORA))
+                            .append(" · ").append(p.servicio().descripcion()).append(" · ")
+                            .append(duracionLegible((int) Duration.between(cursor, fin).toMinutes()))
+                            .append(" · ").append(dinero(p.servicio().valor().calcularImporte()))
+                            .append(p.observaciones().isBlank() ? "" : " · " + p.observaciones()).append('\n');
+                    total = total.add(p.servicio().valor().calcularImporte());
+                    cursor = fin;
+                }
+                texto.append("Duración total: ").append(duracionLegible((int) Duration.between(inicio, cursor).toMinutes()))
+                        .append(" · Total: ").append(dinero(total));
+                resumen.setText(texto.toString());
+            } catch (RuntimeException e) {
+                resumen.setText(mensajeError(e));
             }
-            StringBuilder texto = new StringBuilder();
-            for (Prestacion p : prestaciones.getItems()) {
-                total = total.add(p.servicio().valor().calcularImporte());
-                texto.append(inicio.plusMinutes(minutosTotal).format(FECHA_HORA)).append(" → ")
-                        .append(inicio.plusMinutes(minutosTotal + p.minutos()).format(FECHA_HORA))
-                        .append(" · ").append(p).append('\n');
-                minutosTotal += p.minutos();
-            }
-            texto.append("Duración total: ").append(minutosTotal).append(" min · Total: ").append(dinero(total));
-            resumen.setText(texto.toString());
         };
-        servicio.valueProperty().addListener((o, a, b) -> {
-            boolean guarderia = b != null && b.valor() instanceof Guarderia;
-            duracion.setDisable(!guarderia);
+        servicio.valueProperty().addListener((o, anterior, actual) -> {
+            prestaciones.getSelectionModel().clearSelection();
+            if (actual != null && actual.valor() instanceof Guarderia) {
+                for (int i = 0; i < prestaciones.getItems().size(); i++) {
+                    if (prestaciones.getItems().get(i).servicio().id().equals(actual.id())) {
+                        prestaciones.getSelectionModel().select(i);
+                        recalcular.run();
+                        return;
+                    }
+                }
+            }
+            recalcular.run();
+            if (actual != null && actual.valor() instanceof Guarderia && prestaciones.getSelectionModel().getSelectedItem() == null) {
+                try {
+                    LocalDateTime ingreso = leerFecha(fecha).atTime(hora.getValue(), minutoHora.getValue());
+                    for (Prestacion p : prestaciones.getItems()) ingreso = finPrestacion(p, ingreso);
+                    LocalDateTime cierre = ingreso.toLocalDate().atTime(HorarioGuarderia.CIERRE);
+                    LocalDateTime sugerida = ingreso.plusHours(4).isAfter(cierre) ? cierre : ingreso.plusHours(4);
+                    ajustando.set(true);
+                    ((SpinnerValueFactory.IntegerSpinnerValueFactory) retiroMinuto.getValueFactory()).setMax(59);
+                    retiroHora.getValueFactory().setValue(sugerida.getHour());
+                    retiroMinuto.getValueFactory().setValue(sugerida.getMinute());
+                } catch (RuntimeException ignorado) { /* El resumen explica qué horario falta corregir. */ }
+                finally { ajustando.set(false); }
+            }
+            recalcular.run();
         });
-        duracion.setDisable(true);
         Button agregar = boton("Agregar servicio", "turno-agregar-servicio", () -> {
             try {
                 Opcion<Servicio> seleccion = requerido(servicio, "un servicio");
-                int minutos = seleccion.valor() instanceof Guarderia ? duracion.getValue() : seleccion.valor().getDuracionMinutos();
-                prestaciones.getItems().add(new Prestacion(seleccion, minutos, observaciones.getText().strip()));
+                if (prestaciones.getItems().stream().anyMatch(p -> p.servicio().id().equals(seleccion.id())))
+                    throw new DatosInvalidosException("El servicio ya está incluido en el turno.");
+                LocalTime retiro = seleccion.valor() instanceof Guarderia
+                        ? LocalTime.of(retiroHora.getValue(), retiroMinuto.getValue()) : null;
+                Prestacion nueva = new Prestacion(seleccion, seleccion.valor().getDuracionMinutos(),
+                        observaciones.getText().strip(), retiro);
+                java.util.ArrayList<Prestacion> candidatas = new java.util.ArrayList<>(prestaciones.getItems());
+                candidatas.add(nueva);
+                solicitudes(candidatas, leerFecha(fecha).atTime(hora.getValue(), minutoHora.getValue()));
+                prestaciones.getItems().add(nueva);
+                if (retiro != null) prestaciones.getSelectionModel().selectLast();
+                else prestaciones.getSelectionModel().clearSelection();
                 observaciones.clear();
                 errorServicio.setText("");
                 recalcular.run();
             } catch (RuntimeException e) { errorServicio.setText(mensajeError(e)); }
+        });
+        Runnable cambiarRetiro = () -> {
+            if (ajustando.get()) return;
+            recalcular.run(); // Ajusta los minutos a 00 si se eligió el cierre de las 21:00.
+            int indice = prestaciones.getSelectionModel().getSelectedIndex();
+            if (indice >= 0 && prestaciones.getItems().get(indice).salidaGuarderia() != null) {
+                Prestacion anterior = prestaciones.getItems().get(indice);
+                Prestacion nueva = new Prestacion(anterior.servicio(), anterior.minutos(), anterior.observaciones(),
+                        LocalTime.of(retiroHora.getValue(), retiroMinuto.getValue()));
+                ajustando.set(true);
+                try {
+                    prestaciones.getItems().set(indice, nueva);
+                    prestaciones.getSelectionModel().select(indice);
+                } finally { ajustando.set(false); }
+                recalcular.run();
+            }
+        };
+        prestaciones.getSelectionModel().selectedItemProperty().addListener((o, anterior, actual) -> {
+            if (ajustando.get()) return;
+            if (actual != null && actual.salidaGuarderia() != null) {
+                ajustando.set(true);
+                try {
+                    ((SpinnerValueFactory.IntegerSpinnerValueFactory) retiroMinuto.getValueFactory()).setMax(59);
+                    retiroHora.getValueFactory().setValue(actual.salidaGuarderia().getHour());
+                    retiroMinuto.getValueFactory().setValue(actual.salidaGuarderia().getMinute());
+                } finally { ajustando.set(false); }
+            }
+            recalcular.run();
         });
         Button quitar = boton("Quitar", "turno-quitar-servicio", () -> {
             int indice = prestaciones.getSelectionModel().getSelectedIndex();
@@ -340,41 +441,61 @@ public final class TurnosController {
         fecha.valueProperty().addListener((o, a, b) -> recalcular.run());
         hora.valueProperty().addListener((o, a, b) -> recalcular.run());
         minutoHora.valueProperty().addListener((o, a, b) -> recalcular.run());
+        retiroHora.valueProperty().addListener((o, a, b) -> cambiarRetiro.run());
+        retiroMinuto.valueProperty().addListener((o, a, b) -> cambiarRetiro.run());
         mascota.valueProperty().addListener((o, a, b) -> recalcular.run());
-        veterinario.setId("turno-veterinario");
         formulario.campo("Mascota activa *", mascota);
         formulario.bloque(tarjeta(detalleMascota));
         formulario.campo("Fecha *", fecha);
-        formulario.campo("Hora de inicio *", selectorHora);
+        formulario.campo("Hora de inicio / ingreso *", selectorHora);
         formulario.campo("Servicio", servicio);
-        formulario.campo("Estadía (minutos)", duracion);
+        formulario.bloque(bloqueGuarderia);
         formulario.campo("Observaciones", observaciones);
-        formulario.bloque(fila(agregar, quitar, subir, bajar));
+        formulario.bloque(filaFlexible(agregar, quitar, subir, bajar));
         formulario.bloque(errorServicio);
         formulario.bloque(prestaciones);
         formulario.campo("Veterinario", veterinario);
         formulario.bloque(resumen);
-        formulario.bloque(ayudaGuarderia);
-        formulario.bloque(etiqueta(
-                "La disponibilidad real de mascota, veterinario y Guardería se verifica al guardar.",
-                "muted"));
+        formulario.bloque(etiqueta("La disponibilidad de mascota, veterinario y guardería se verifica al guardar.", "muted"));
         formulario.alGuardar(() -> {
             FichaMascota ficha = requerido(mascota, "una mascota activa");
-            LocalDate dia = leerFecha(fecha);
-            LocalTime horario = LocalTime.of(hora.getValue(), minutoHora.getValue());
+            LocalDateTime inicio = leerFecha(fecha).atTime(hora.getValue(), minutoHora.getValue());
             List<Prestacion> elegidas = List.copyOf(prestaciones.getItems());
             if (elegidas.isEmpty()) throw new DatosInvalidosException("Agregá al menos un servicio.");
             boolean requiere = elegidas.stream().anyMatch(p -> p.servicio().valor().requiereVeterinario());
             Long profesional = requiere ? requerido(veterinario, "el veterinario responsable").id() : null;
-            List<ServicioSolicitado> solicitudes = elegidas.stream().map(p -> new ServicioSolicitado(
-                    p.servicio().id(), p.servicio().valor() instanceof Guarderia ? p.minutos() : null,
-                    p.observaciones())).toList();
+            List<ServicioSolicitado> solicitudes = solicitudes(elegidas, inicio);
             formulario.ejecutar(principal, () -> principal.contexto().turnos().registrarTurno(
-                    ficha.clienteId(), ficha.mascota().getNumeroFicha(), profesional, solicitudes, dia.atTime(horario)),
+                    ficha.clienteId(), ficha.mascota().getNumeroFicha(), profesional, solicitudes, inicio),
                     "Turno registrado como PENDIENTE. Podés confirmarlo desde la agenda.");
         });
         recalcular.run();
         formulario.mostrar();
+    }
+
+    private static LocalDateTime finPrestacion(Prestacion prestacion, LocalDateTime inicio) {
+        if (prestacion.salidaGuarderia() == null) return inicio.plusMinutes(prestacion.minutos());
+        LocalDateTime fin = inicio.toLocalDate().atTime(prestacion.salidaGuarderia());
+        HorarioGuarderia.calcularDuracion(inicio, fin);
+        return fin;
+    }
+
+    private static List<ServicioSolicitado> solicitudes(List<Prestacion> prestaciones, LocalDateTime inicio) {
+        java.util.ArrayList<ServicioSolicitado> resultado = new java.util.ArrayList<>();
+        for (Prestacion prestacion : prestaciones) {
+            LocalDateTime fin = finPrestacion(prestacion, inicio);
+            resultado.add(new ServicioSolicitado(prestacion.servicio().id(),
+                    prestacion.salidaGuarderia() == null ? null : (int) Duration.between(inicio, fin).toMinutes(),
+                    prestacion.observaciones()));
+            inicio = fin;
+        }
+        return List.copyOf(resultado);
+    }
+
+    private static String duracionLegible(int minutos) {
+        int horas = minutos / 60, resto = minutos % 60;
+        if (horas == 0) return resto + " min";
+        return horas + " h" + (resto == 0 ? "" : " " + resto + " min");
     }
 
     private static <T> void mover(ListView<T> lista, int cambio, Runnable despues) {
@@ -400,8 +521,8 @@ public final class TurnosController {
         VBox contenido = tarjeta(etiqueta(turno.getMascota().getNombre() + " · " + turno.getMascota().getNumeroFicha(), "section-title"),
                 etiqueta(turno.getFechaHoraInicio().format(FECHA_HORA) + " · " + turno.getEstado(), "muted"),
                 etiqueta("Propietario: " + propietario(turno), "muted"),
-                etiqueta("Veterinario: " + veterinario(turno) + " · Duración: " + turno.calcularDuracionTotal()
-                        + " min · Total: " + dinero(turno.calcularImporte()), "muted"), detalles);
+                etiqueta("Veterinario: " + veterinario(turno) + " · Duración: " + duracionLegible(turno.calcularDuracionTotal())
+                        + " · Total: " + dinero(turno.calcularImporte()), "muted"), detalles);
         for (DetalleTurno detalle : turno.getDetalles()) {
             detalle.getObservaciones().ifPresent(o -> contenido.getChildren().add(etiqueta("Observaciones: " + o, "muted")));
             detalle.getDiagnostico().ifPresent(d -> contenido.getChildren().add(etiqueta("Diagnóstico: " + d, "alert-info")));
@@ -632,9 +753,9 @@ public final class TurnosController {
         };
     }
 
-    private record Prestacion(Opcion<Servicio> servicio, int minutos, String observaciones) {
+    private record Prestacion(Opcion<Servicio> servicio, int minutos, String observaciones, LocalTime salidaGuarderia) {
         @Override public String toString() {
-            return servicio.descripcion() + " · " + minutos + " min · " + dinero(servicio.valor().calcularImporte())
+            return servicio.descripcion() + " · " + (salidaGuarderia == null ? duracionLegible(minutos) : "retiro " + salidaGuarderia) + " · " + dinero(servicio.valor().calcularImporte())
                     + (observaciones.isBlank() ? "" : " · " + observaciones);
         }
     }
