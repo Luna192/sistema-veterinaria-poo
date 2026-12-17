@@ -18,6 +18,8 @@ import javafx.scene.*;
 import javafx.scene.control.*;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.ScrollEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.stage.*;
 import org.junit.jupiter.api.*;
@@ -314,13 +316,64 @@ class InterfazJavaFxTest {
         texto("buscar-turnos", "");
 
         pulsarAccionTurno("Paciente Dos", "detalle-turno");
+        assertTrue(fx(() -> {
+            TableView<?> tabla = tabla("tabla-turnos");
+            TableRow<?> fila = tabla.lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof Opcion<?> opcion
+                            && opcion.valor() instanceof Turno turno
+                            && turno.getMascota().getNombre().equals("Paciente Dos"))
+                    .findFirst().orElseThrow();
+            long botonesAccion = fila.lookupAll(".table-action-button").size();
+            return botonesAccion == 1
+                    && fila.lookup("#detalle-turno") != null
+                    && fila.lookup("#confirmar-turno") == null
+                    && fila.lookup("#resultado-turno") == null
+                    && fila.lookup("#vacuna-turno") == null
+                    && fila.lookup("#atender-turno") == null
+                    && fila.lookup("#cancelar-turno") == null;
+        }), "La tabla debe conservar únicamente la acción de ver detalle.");
         assertTrue(fx(() -> control("detalle-turno-dialog", DialogPane.class)
                 .lookupAll(".label").stream().map(n -> ((Label) n).getText())
                 .anyMatch(t -> t.contains("Paciente Dos · TUR-02"))));
         assertTrue(fx(() -> control("detalle-turno-dialog", DialogPane.class)
                 .lookupAll(".label").stream().map(n -> ((Label) n).getText())
                 .anyMatch(t -> t.contains("María Turno"))));
-        cerrarDialogo();
+        Stage detalle = fx(this::dialogStage);
+        fx(() -> {
+            detalle.fireEvent(new WindowEvent(detalle, WindowEvent.WINDOW_CLOSE_REQUEST));
+            return null;
+        });
+        assertFalse(fx(detalle::isShowing), "La X debe cerrar el detalle.");
+        pulsar("nav-clientes");
+        assertTrue(fx(() -> control("clientes-pestanas", TabPane.class) != null),
+                "La ventana principal debe recuperar interacción al cerrar el modal.");
+        pulsar("nav-turnos");
+        pulsarAccionTurno("Paciente Dos", "detalle-turno");
+        Stage detalleEscape = fx(this::dialogStage);
+        fx(() -> {
+            Event.fireEvent(detalleEscape.getScene(), new KeyEvent(KeyEvent.KEY_PRESSED,
+                    "", "", KeyCode.ESCAPE, false, false, false, false));
+            return null;
+        });
+        assertFalse(fx(detalleEscape::isShowing), "Escape debe cerrar el detalle.");
+        pulsarAccionTurno("Paciente Dos", "detalle-turno");
+        Stage detalleAlCerrarAplicacion = fx(this::dialogStage);
+        fx(() -> {
+            ventana.fireEvent(new WindowEvent(ventana, WindowEvent.WINDOW_CLOSE_REQUEST));
+            return null;
+        });
+        assertFalse(fx(detalleAlCerrarAplicacion::isShowing),
+                "Cerrar la ventana propietaria debe cerrar el diálogo dependiente.");
+        assertFalse(fx(ventana::isShowing),
+                "La ventana principal debe poder completar su propio cierre.");
+        fx(() -> {
+            ventana.show();
+            ventana.getScene().getRoot().applyCss();
+            ventana.getScene().getRoot().layout();
+            return null;
+        });
 
         pulsarAccionTurno("Paciente Dos", "confirmar-turno");
         esperarListo();
@@ -348,6 +401,55 @@ class InterfazJavaFxTest {
 
         assertTrue(filas > 1, "Los filtros deben ocupar más de una fila si falta ancho.");
         capturar("turnos-1000");
+    }
+
+    @Test void cancelarTurnoDesdeElDetalleConservaLaConfirmacionExistente() throws Exception {
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "Ana", "Ruiz", "30123458", "3764000000", "");
+        contexto.clientes().registrarMascota(cliente.getId(), "CAN-01", "Tilo",
+                Especie.PERRO, "", LocalDate.now().minusYears(2));
+        Opcion<Servicio> peluqueria = contexto.catalogos().listarServicios().stream()
+                .filter(o -> o.valor() instanceof Peluqueria).findFirst().orElseThrow();
+        Turno turno = contexto.turnos().registrarTurno(cliente.getId(), "CAN-01", null,
+                List.of(new ServicioSolicitado(peluqueria.id(), null)),
+                LocalDate.now().plusDays(4).atTime(10, 0));
+        Long idTurno = contexto.id(turno);
+        refrescar();
+        pulsar("nav-turnos");
+        seleccionarFila("tabla-turnos", 0);
+
+        fx(() -> {
+            TableRow<?> fila = tabla("tabla-turnos").lookupAll(".table-row-cell").stream()
+                    .filter(TableRow.class::isInstance)
+                    .map(TableRow.class::cast)
+                    .filter(r -> r.getItem() instanceof Opcion<?> opcion
+                            && opcion.id().equals(idTurno))
+                    .findFirst().orElseThrow();
+            ((Button) fila.lookup("#detalle-turno")).fire();
+            Button cancelar = (Button) control("detalle-turno-dialog", DialogPane.class)
+                    .lookup("#cancelar-turno");
+            assertNotNull(cancelar);
+            assertTrue(cancelar.isVisible());
+            Platform.runLater(cancelar::fire);
+            return null;
+        });
+
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < limite && !fx(this::hayConfirmacionAbierta)) {
+            Thread.sleep(25);
+        }
+        assertTrue(fx(this::hayConfirmacionAbierta),
+                "La acción de cancelar debe conservar su confirmación.");
+        fx(() -> {
+            DialogPane alerta = ventanasDialogo().stream()
+                    .filter(p -> p.getButtonTypes().contains(ButtonType.OK))
+                    .findFirst().orElseThrow();
+            ((Button) alerta.lookupButton(ButtonType.OK)).fire();
+            return null;
+        });
+        esperarListo();
+        assertEquals(EstadoTurno.CANCELADO,
+                contexto.turnos().consultarTurno(idTurno).getEstado());
     }
 
     @Test void distribucionDelHistorialSeAdaptaAlAnchoDeLaVentana() throws Exception {
@@ -484,8 +586,10 @@ class InterfazJavaFxTest {
         pulsar("confirmar-turno");
         esperarListo();
         seleccionarFila("tabla-turnos", 0);
-        assertTrue(fx(() -> control("resultado-turno", Button.class).isDisabled()));
-        assertTrue(fx(() -> control("atender-turno", Button.class).isDisabled()));
+        pulsarAccionTurno("Milo", "detalle-turno");
+        assertFalse(fx(() -> accionTurnoVisible("resultado-turno")));
+        assertFalse(fx(() -> accionTurnoVisible("atender-turno")));
+        cerrarDialogo();
         try (var fabrica = Persistence.createEntityManagerFactory("veterinariaPU", Map.of(
                 "jakarta.persistence.jdbc.url", "jdbc:h2:file:" + temporal.resolve("interfaz"),
                 "hibernate.hbm2ddl.auto", "validate", "hibernate.show_sql", "false"))) {
@@ -493,8 +597,7 @@ class InterfazJavaFxTest {
         }
         refrescar();
         seleccionarFila("tabla-turnos", 0);
-        assertFalse(fx(() -> control("resultado-turno", Button.class).isDisabled()));
-        pulsar("resultado-turno");
+        pulsarAccionTurno("Milo", "resultado-turno");
         textoArea("consulta-diagnostico", "Sin alteraciones");
         textoArea("consulta-tratamiento", "Control anual");
         pulsar("guardar-formulario");
@@ -613,12 +716,12 @@ class InterfazJavaFxTest {
         fx(() -> { control("turno-duracion-guarderia", Spinner.class).getValueFactory().setValue(60); return null; });
         pulsar("turno-agregar-servicio");
         fx(() -> { control("turno-fecha", DatePicker.class).setValue(dia); return null; });
-        texto("turno-hora", "14:00");
+        seleccionarHora(14, 0);
         pulsar("guardar-formulario");
         esperarListo();
         assertTrue(fx(() -> existe("turno-mascota")));
         assertEquals(10, contexto.turnos().listarTurnos().size());
-        texto("turno-hora", "15:00");
+        seleccionarHora(15, 0);
         pulsar("guardar-formulario");
         esperarListo();
         assertEquals(11, contexto.turnos().listarTurnos().size(), "Un intervalo contiguo debe reutilizar el cupo.");
@@ -698,6 +801,78 @@ class InterfazJavaFxTest {
         assertTrue(fx(() -> tabla("catalogo-veterinarios").getItems().isEmpty()));
         assertTrue(fx(() -> tabla("catalogo-servicios").getItems().isEmpty()));
         assertTrue(fx(() -> tabla("catalogo-vacunas").getItems().isEmpty()));
+
+        assertEquals(30, fx(() -> control("dias-alerta-vacunas", Spinner.class)
+                .getValueFactory().getValue()));
+        fx(() -> {
+            control("dias-alerta-vacunas", Spinner.class).getValueFactory().setValue(17);
+            return null;
+        });
+        pulsar("aplicar-dias-alerta");
+        esperarListo();
+        assertEquals(17, principal.diasAlerta());
+        pulsar("nav-vacunaciones");
+        assertFalse(fx(() -> existe("dias-alerta-vacunas")),
+                "La configuración del plazo debe estar en Configuración, no en Vacunaciones.");
+    }
+
+    @Test void placeholdersYSelectoresDeHoraOrientanLaEntrada() throws Exception {
+        pulsar("nav-clientes");
+        pulsar("nuevo-cliente");
+        assertEquals("Nombre", fx(() -> control("cliente-nombre", TextField.class).getPromptText()));
+        assertEquals("Apellido", fx(() -> control("cliente-apellido", TextField.class).getPromptText()));
+        assertEquals("Ej.: 30123456",
+                fx(() -> control("cliente-dni", TextField.class).getPromptText()));
+        assertEquals("nombre@ejemplo.com",
+                fx(() -> control("cliente-email", TextField.class).getPromptText()));
+        cerrarDialogo();
+
+        Cliente cliente = contexto.clientes().registrarCliente(
+                "Mara", "Gómez", "30123457", "3764000000", "");
+        refrescar();
+        pulsar("nav-clientes");
+        pulsar("nueva-mascota");
+        assertEquals("Ej.: HC-001",
+                fx(() -> control("mascota-ficha", TextField.class).getPromptText()));
+        assertEquals("Nombre de la mascota",
+                fx(() -> control("mascota-nombre", TextField.class).getPromptText()));
+        assertEquals("Ej.: Mestizo",
+                fx(() -> control("mascota-raza", TextField.class).getPromptText()));
+        assertEquals("dd/mm/aaaa",
+                fx(() -> control("mascota-nacimiento", DatePicker.class).getPromptText()));
+        cerrarDialogo();
+
+        contexto.clientes().registrarMascota(cliente.getId(), "PH-01", "Lila",
+                Especie.GATO, "", LocalDate.now().minusYears(2));
+        refrescar();
+        pulsar("nav-turnos");
+        assertTrue(fx(() -> control("buscar-turnos", TextField.class).getPromptText()
+                .contains("mascota, ficha o propietario")));
+        pulsar("nuevo-turno");
+        int[] rangoHora = fx(() -> {
+            Spinner<Integer> horas = control("turno-hora-horas", Spinner.class);
+            Spinner<Integer> minutos = control("turno-hora-minutos", Spinner.class);
+            SpinnerValueFactory.IntegerSpinnerValueFactory rangoHoras =
+                    (SpinnerValueFactory.IntegerSpinnerValueFactory) horas.getValueFactory();
+            SpinnerValueFactory.IntegerSpinnerValueFactory rangoMinutos =
+                    (SpinnerValueFactory.IntegerSpinnerValueFactory) minutos.getValueFactory();
+            assertFalse(horas.isEditable());
+            assertFalse(minutos.isEditable());
+            assertEquals(0, rangoHoras.getMin());
+            assertEquals(23, rangoHoras.getMax());
+            assertEquals(0, rangoMinutos.getMin());
+            assertEquals(59, rangoMinutos.getMax());
+            assertEquals("09", horas.getEditor().getText());
+            assertEquals("00", minutos.getEditor().getText());
+            horas.getValueFactory().setValue(23);
+            minutos.getValueFactory().setValue(59);
+            return new int[] {horas.getValue(), minutos.getValue()};
+        });
+        assertEquals(LocalTime.of(23, 59), LocalTime.of(rangoHora[0], rangoHora[1]));
+        cerrarDialogo();
+        pulsar("nav-vacunaciones");
+        assertTrue(fx(() -> control("filtro-vacunas", TextField.class).getPromptText()
+                .contains("mascota, vacuna o propietario")));
     }
 
     @Test void habilitaLaAtencionAlLlegarLaHoraSinReseleccionarElTurno() throws Exception {
@@ -722,14 +897,15 @@ class InterfazJavaFxTest {
         refrescar();
         pulsar("nav-turnos");
         seleccionarFila("tabla-turnos", 0);
-        assertTrue(fx(() -> control("resultado-turno", Button.class).isDisabled()));
-        assertTrue(fx(() -> control("atender-turno", Button.class).isDisabled()));
+        pulsarAccionTurno("Milo", "detalle-turno");
+        assertFalse(fx(() -> accionTurnoVisible("resultado-turno")));
+        assertFalse(fx(() -> accionTurnoVisible("atender-turno")));
         long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-        while (System.nanoTime() < limite && fx(() -> control("resultado-turno", Button.class).isDisabled())) {
+        while (System.nanoTime() < limite && !fx(() -> accionTurnoVisible("resultado-turno"))) {
             Thread.sleep(50);
         }
-        assertFalse(fx(() -> control("resultado-turno", Button.class).isDisabled()));
-        assertFalse(fx(() -> control("atender-turno", Button.class).isDisabled()));
+        assertTrue(fx(() -> accionTurnoVisible("resultado-turno")));
+        assertTrue(fx(() -> accionTurnoVisible("atender-turno")));
         pulsar("resultado-turno");
         textoArea("consulta-diagnostico", "Sin alteraciones");
         pulsar("guardar-formulario");
@@ -754,7 +930,26 @@ class InterfazJavaFxTest {
     private void seleccionarServicio(Class<? extends Servicio> clase) throws Exception {
         seleccionar("turno-servicio", o -> clase.isInstance(((Opcion<?>) o).valor()));
     }
-    private void pulsar(String id) throws Exception { fx(() -> { control(id, ButtonBase.class).fire(); return null; }); }
+    private void pulsar(String id) throws Exception {
+        if (Set.of("confirmar-turno", "resultado-turno", "vacuna-turno",
+                "atender-turno", "cancelar-turno").contains(id)) {
+            if (fx(() -> accionTurnoVisible(id))) {
+                fx(() -> { control(id, Button.class).fire(); return null; });
+            } else {
+                String nombre = fx(() -> {
+                    Opcion<?> seleccionada = (Opcion<?>) tabla("tabla-turnos")
+                            .getSelectionModel().getSelectedItem();
+                    if (seleccionada == null) {
+                        throw new AssertionError("Seleccioná un turno antes de realizar la acción.");
+                    }
+                    return ((Turno) seleccionada.valor()).getMascota().getNombre();
+                });
+                pulsarAccionTurno(nombre, id);
+            }
+            return;
+        }
+        fx(() -> { control(id, ButtonBase.class).fire(); return null; });
+    }
     private void texto(String id, String valor) throws Exception { fx(() -> { control(id, TextField.class).setText(valor); return null; }); }
     private void textoArea(String id, String valor) throws Exception { fx(() -> { control(id, TextArea.class).setText(valor); return null; }); }
     private void seleccionarPrimero(String id) throws Exception { fx(() -> { control(id, ComboBox.class).getSelectionModel().selectFirst(); return null; }); }
@@ -827,9 +1022,31 @@ class InterfazJavaFxTest {
                             && turno.getMascota().getNombre().equals(nombreMascota))
                     .findFirst().orElseThrow(() -> new AssertionError(
                             "No se encontró el turno de " + nombreMascota));
-            Button accion = (Button) fila.lookup("#" + id);
-            assertNotNull(accion, "No se encontró la acción " + id + " del turno.");
-            accion.fire();
+            Button detalle = (Button) fila.lookup("#detalle-turno");
+            assertNotNull(detalle, "La fila debe ofrecer el acceso al detalle.");
+            detalle.fire();
+            if (!id.equals("detalle-turno")) {
+                DialogPane panel = control("detalle-turno-dialog", DialogPane.class);
+                Node accion = panel.lookup("#" + id);
+                assertTrue(accion instanceof Button && accion.isVisible() && accion.isManaged(),
+                        "No está disponible la acción " + id + " para el estado actual.");
+                ((Button) accion).fire();
+            }
+            return null;
+        });
+    }
+
+    private boolean accionTurnoVisible(String id) {
+        return Window.getWindows().stream().filter(Window::isShowing)
+                .filter(w -> w != ventana)
+                .map(w -> w.getScene().getRoot().lookup("#" + id))
+                .anyMatch(n -> n != null && n.isVisible() && n.isManaged());
+    }
+
+    private void seleccionarHora(int horas, int minutos) throws Exception {
+        fx(() -> {
+            control("turno-hora-horas", Spinner.class).getValueFactory().setValue(horas);
+            control("turno-hora-minutos", Spinner.class).getValueFactory().setValue(minutos);
             return null;
         });
     }
@@ -868,6 +1085,21 @@ class InterfazJavaFxTest {
                 .map(Stage.class::cast)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("No se encontró el diálogo abierto."));
+    }
+
+    private List<DialogPane> ventanasDialogo() {
+        return Window.getWindows().stream()
+                .filter(Window::isShowing)
+                .filter(w -> w != ventana)
+                .map(w -> w.getScene().getRoot())
+                .filter(DialogPane.class::isInstance)
+                .map(DialogPane.class::cast)
+                .toList();
+    }
+
+    private boolean hayConfirmacionAbierta() {
+        return ventanasDialogo().stream()
+                .anyMatch(p -> p.getButtonTypes().contains(ButtonType.OK));
     }
 
     private double[] medidasFormulario(boolean desplazarConRueda) {

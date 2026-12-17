@@ -464,9 +464,23 @@ public class PrincipalController {
         indicadores.getChildren().setAll(
                 indicadorVeterinarios, indicadorServicios, indicadorVacunas);
 
+        Spinner<Integer> dias = new Spinner<>(1, 365, diasAlerta);
+        dias.setId("dias-alerta-vacunas");
+        dias.setEditable(false);
+        Button aplicarDias = boton("Aplicar", "aplicar-dias-alerta",
+                () -> cambiarDiasAlerta(dias.getValue()));
+        aplicarDias.getStyleClass().add("primary");
+        FlowPane plazoAlertas = filaFlexible(
+                etiqueta("Avisar antes de vencer", "field-label"),
+                dias, etiqueta("días", "muted"), aplicarDias);
+
         return pagina("Configuración",
                 "Consulta de profesionales y catálogos utilizados por la clínica.",
                 indicadores,
+                tarjeta(etiqueta("Alertas de vacunación", "section-title"),
+                        etiqueta("Definí con cuánta anticipación se muestran las dosis próximas a vencer.",
+                                "muted"),
+                        plazoAlertas),
                 tarjeta(encabezadoCatalogo("Veterinarios", buscarVeterinario),
                         veterinarios),
                 tarjeta(encabezadoCatalogo("Servicios", buscarServicio),

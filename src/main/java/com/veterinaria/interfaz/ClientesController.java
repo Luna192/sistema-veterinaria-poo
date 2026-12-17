@@ -323,12 +323,16 @@ public final class ClientesController {
         TextField nombre = texto("cliente-nombre", edicion ? cliente.getNombre() : "");
         TextField apellido = texto("cliente-apellido", edicion ? cliente.getApellido() : "");
         TextField dni = texto("cliente-dni", edicion ? cliente.getDni() : "");
+        nombre.setPromptText("Nombre");
+        apellido.setPromptText("Apellido");
+        dni.setPromptText("Ej.: 30123456");
         nombre.setDisable(edicion);
         apellido.setDisable(edicion);
         dni.setDisable(edicion);
         TextField telefono = texto("cliente-telefono", edicion ? cliente.getTelefono().orElse("") : "");
         telefono.setPromptText("Ej.: 376 412-3456");
         TextField email = texto("cliente-email", edicion ? cliente.getEmail().orElse("") : "");
+        email.setPromptText("nombre@ejemplo.com");
         formulario.campo("Nombre *", nombre);
         formulario.campo("Apellido *", apellido);
         formulario.campo("DNI *", dni);
@@ -379,11 +383,14 @@ public final class ClientesController {
         }
         propietario.setDisable(edicion);
         TextField numeroFicha = texto("mascota-ficha", edicion ? mascota.getNumeroFicha() : "");
+        numeroFicha.setPromptText("Ej.: HC-001");
         numeroFicha.setDisable(edicion);
         TextField nombre = texto("mascota-nombre", edicion ? mascota.getNombre() : "");
+        nombre.setPromptText("Nombre de la mascota");
         ComboBox<Especie> especie = combo("mascota-especie", List.of(Especie.values()));
         especie.setValue(edicion ? mascota.getEspecie() : Especie.PERRO);
         TextField raza = texto("mascota-raza", edicion ? mascota.getRaza().orElse("") : "");
+        raza.setPromptText("Ej.: Mestizo");
         DatePicker nacimiento = new DatePicker(edicion ? mascota.getFechaNacimiento() : null);
         nacimiento.setId("mascota-nacimiento");
         nacimiento.setPromptText("dd/mm/aaaa");

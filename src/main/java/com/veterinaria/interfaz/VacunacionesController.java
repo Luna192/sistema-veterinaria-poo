@@ -5,7 +5,6 @@ import com.veterinaria.modelo.*;
 import com.veterinaria.modelo.excepciones.DatosInvalidosException;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
@@ -132,23 +131,11 @@ public final class VacunacionesController {
                 indicador("Próximas a vencer", proximas, "vacunaciones-proximas"),
                 indicador("Vencidas", vencidas, "vacunaciones-vencidas"));
 
-        Spinner<Integer> dias = new Spinner<>(1, 365, principal.diasAlerta());
-        dias.setId("dias-alerta-vacunas");
-        dias.setEditable(true);
-        Button aplicarDias = boton("Aplicar", "aplicar-dias-alerta",
-                () -> principal.cambiarDiasAlerta(dias.getValue()));
-        aplicarDias.getStyleClass().add("primary");
-        FlowPane configuracion = filaFlexible(etiqueta("Avisar antes de vencer", "field-label"),
-                dias, etiqueta("días", "muted"), aplicarDias);
-
         return pagina("Vacunaciones",
                 "Consultá el estado de las dosis y registrá aplicaciones directas o vinculadas a un turno.",
                 fila(primario("Registrar vacunación", "registrar-vacunacion",
                         () -> registrarVacunacion(null))),
                 indicadores,
-                tarjeta(etiqueta("Configuración de alertas", "section-title"),
-                        etiqueta("El plazo modifica las alertas calculadas por el servicio de vacunaciones.",
-                                "muted"), configuracion),
                 tarjeta(etiqueta("Buscar y filtrar", "section-title"),
                         filaFlexible(buscar, filtro)),
                 tarjeta(tabla));

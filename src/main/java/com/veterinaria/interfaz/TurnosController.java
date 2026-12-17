@@ -19,9 +19,14 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
 import javafx.scene.shape.SVGPath;
+import javafx.stage.Modality;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
+import javafx.util.StringConverter;
 import static com.veterinaria.interfaz.Componentes.*;
 
 public final class TurnosController {
@@ -79,37 +84,13 @@ public final class TurnosController {
         TableColumn<Opcion<Turno>, Opcion<Turno>> acciones =
                 new TableColumn<>("Acciones");
         acciones.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue()));
-        acciones.setMinWidth(190);
-        acciones.setPrefWidth(205);
+        acciones.setMinWidth(72);
+        acciones.setPrefWidth(76);
         acciones.setSortable(false);
         acciones.setCellFactory(columna -> new TableCell<>() {
             private final Button detalle = botonIcono("detalle-turno", "Ver detalle",
                     "M2 12C4.2 7.8 7.5 5.5 12 5.5S19.8 7.8 22 12c-2.2 4.2-5.5 6.5-10 6.5S4.2 16.2 2 12Z M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9Z",
                     null, () -> ejecutarEnFila(TurnosController.this::verDetalle));
-            private final Button confirmar = botonIcono("confirmar-turno", "Confirmar turno",
-                    "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Z M8 12l2.5 2.5L16.5 8.5",
-                    "table-action-primary", () -> ejecutarEnFila(TurnosController.this::confirmar));
-            private final Button consulta = botonIcono("resultado-turno", "Registrar consulta",
-                    "M7 3h10v18H7z M10 8h4 M10 12h4 M10 16h3",
-                    null, () -> ejecutarEnFila(TurnosController.this::registrarConsulta));
-            private final Button vacuna = botonIcono("vacuna-turno", "Registrar vacuna",
-                    "M4 20l5-5 M8 16l2 2 M12 12l7-7 3 3-7 7 M16 6l3 3 M3 21l2-2",
-                    null, () -> ejecutarEnFila(opcion -> new VacunacionesController(
-                            principal).registrarVacunacion(opcion)));
-            private final Button atender = botonIcono("atender-turno", "Marcar atendido",
-                    "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Z M8 12l2.5 2.5L16.5 8.5",
-                    "table-action-primary", () -> ejecutarEnFila(TurnosController.this::atender));
-            private final Button cancelar = botonIcono("cancelar-turno", "Cancelar turno",
-                    "M6 6l12 12 M18 6L6 18", "table-action-danger",
-                    () -> ejecutarEnFila(TurnosController.this::cancelar));
-            private final HBox botones = new HBox(4, detalle, confirmar, consulta, vacuna, atender, cancelar);
-
-            {
-                botones.setAlignment(Pos.CENTER);
-                cancelar.setTooltip(new Tooltip(
-                        "Solo se permite cancelar con más de 24 horas de anticipación."));
-            }
-
             private void ejecutarEnFila(java.util.function.Consumer<Opcion<Turno>> accion) {
                 TableRow<Opcion<Turno>> fila = getTableRow();
                 if (fila != null && fila.getItem() != null) accion.accept(fila.getItem());
@@ -122,26 +103,10 @@ public final class TurnosController {
                     setGraphic(null);
                     return;
                 }
-                Turno turno = opcion.valor();
-                boolean mascotaActiva = turno.getMascota().estaActiva();
-                boolean confirmado = turno.getEstado() == EstadoTurno.CONFIRMADO;
-                boolean pendiente = turno.getEstado() == EstadoTurno.PENDIENTE;
-                boolean iniciado = !LocalDateTime.now().isBefore(turno.getFechaHoraInicio());
                 detalle.setAccessibleText("Ver detalle del turno de "
-                        + turno.getMascota().getNombre());
-                confirmar.setDisable(!mascotaActiva || !pendiente);
-                consulta.setDisable(!mascotaActiva || !confirmado || !iniciado
-                        || turno.getDetalles().stream()
-                                .noneMatch(d -> d.getServicio().requiereRegistroMedico()));
-                vacuna.setDisable(!mascotaActiva || !confirmado
-                        || turno.getDetalles().stream().noneMatch(d ->
-                                d.getServicio() instanceof Vacunacion
-                                        && d.getAplicacionVacuna().isEmpty()));
-                atender.setDisable(!mascotaActiva || !confirmado || !iniciado);
-                cancelar.setDisable((!pendiente && !confirmado)
-                        || Duration.between(LocalDateTime.now(),
-                                turno.getFechaHoraInicio()).compareTo(Duration.ofHours(24)) <= 0);
-                setGraphic(botones);
+                        + opcion.valor().getMascota().getNombre());
+                setAlignment(Pos.CENTER);
+                setGraphic(detalle);
             }
         });
         tabla.getColumns().add(acciones);
@@ -273,8 +238,21 @@ public final class TurnosController {
         veterinario.setDisable(true);
         DatePicker fecha = new DatePicker(LocalDate.now().plusDays(1));
         fecha.setId("turno-fecha");
-        TextField hora = texto("turno-hora", "09:00");
-        hora.setPromptText("HH:mm");
+        fecha.setPromptText("dd/mm/aaaa");
+        Spinner<Integer> hora = new Spinner<>(0, 23, 9);
+        hora.setId("turno-hora-horas");
+        hora.setEditable(false);
+        hora.setPrefWidth(100);
+        hora.setAccessibleText("Hora de inicio, horas");
+        hora.getValueFactory().setConverter(conversorDosDigitos());
+        Spinner<Integer> minutoHora = new Spinner<>(0, 59, 0);
+        minutoHora.setId("turno-hora-minutos");
+        minutoHora.setEditable(false);
+        minutoHora.setPrefWidth(100);
+        minutoHora.setAccessibleText("Hora de inicio, minutos");
+        minutoHora.getValueFactory().setConverter(conversorDosDigitos());
+        HBox selectorHora = fila(hora, etiqueta(":", "muted"), minutoHora);
+        selectorHora.setId("turno-hora");
         ComboBox<Opcion<Servicio>> servicio = combo("turno-servicio", principal.datos().servicios());
         TextField observaciones = texto("turno-observaciones", "");
         observaciones.setPromptText("Indicaciones opcionales para este servicio…");
@@ -311,7 +289,7 @@ public final class TurnosController {
                 detalleMascota.setText("Seleccioná una mascota para ver su ficha y propietario.");
             }
             BigDecimal total = BigDecimal.ZERO;
-            int minutos = 0;
+            int minutosTotal = 0;
             if (prestaciones.getItems().isEmpty()) {
                 resumen.setText("Agregá servicios para ver la duración y el total estimados.");
                 return;
@@ -321,20 +299,20 @@ public final class TurnosController {
                 LocalDate dia = fecha.getValue();
                 if (dia == null) throw new DateTimeParseException(
                         "Indicá una fecha.", "", 0);
-                inicio = dia.atTime(LocalTime.parse(hora.getText().strip()));
-            } catch (DateTimeParseException e) {
+                inicio = dia.atTime(LocalTime.of(hora.getValue(), minutoHora.getValue()));
+            } catch (java.time.DateTimeException e) {
                 resumen.setText("Indicá una fecha y una hora válidas para ver el cronograma.");
                 return;
             }
             StringBuilder texto = new StringBuilder();
             for (Prestacion p : prestaciones.getItems()) {
                 total = total.add(p.servicio().valor().calcularImporte());
-                texto.append(inicio.plusMinutes(minutos).format(FECHA_HORA)).append(" → ")
-                        .append(inicio.plusMinutes(minutos + p.minutos()).format(FECHA_HORA))
+                texto.append(inicio.plusMinutes(minutosTotal).format(FECHA_HORA)).append(" → ")
+                        .append(inicio.plusMinutes(minutosTotal + p.minutos()).format(FECHA_HORA))
                         .append(" · ").append(p).append('\n');
-                minutos += p.minutos();
+                minutosTotal += p.minutos();
             }
-            texto.append("Duración total: ").append(minutos).append(" min · Total: ").append(dinero(total));
+            texto.append("Duración total: ").append(minutosTotal).append(" min · Total: ").append(dinero(total));
             resumen.setText(texto.toString());
         };
         servicio.valueProperty().addListener((o, a, b) -> {
@@ -360,13 +338,14 @@ public final class TurnosController {
         Button subir = boton("Subir", "turno-subir-servicio", () -> mover(prestaciones, -1, recalcular));
         Button bajar = boton("Bajar", "turno-bajar-servicio", () -> mover(prestaciones, 1, recalcular));
         fecha.valueProperty().addListener((o, a, b) -> recalcular.run());
-        hora.textProperty().addListener((o, a, b) -> recalcular.run());
+        hora.valueProperty().addListener((o, a, b) -> recalcular.run());
+        minutoHora.valueProperty().addListener((o, a, b) -> recalcular.run());
         mascota.valueProperty().addListener((o, a, b) -> recalcular.run());
         veterinario.setId("turno-veterinario");
         formulario.campo("Mascota activa *", mascota);
         formulario.bloque(tarjeta(detalleMascota));
         formulario.campo("Fecha *", fecha);
-        formulario.campo("Hora de inicio *", hora);
+        formulario.campo("Hora de inicio *", selectorHora);
         formulario.campo("Servicio", servicio);
         formulario.campo("Estadía (minutos)", duracion);
         formulario.campo("Observaciones", observaciones);
@@ -382,9 +361,7 @@ public final class TurnosController {
         formulario.alGuardar(() -> {
             FichaMascota ficha = requerido(mascota, "una mascota activa");
             LocalDate dia = leerFecha(fecha);
-            LocalTime horario;
-            try { horario = LocalTime.parse(hora.getText().strip()); }
-            catch (DateTimeParseException e) { throw new DatosInvalidosException("Indicá una hora válida en formato HH:mm."); }
+            LocalTime horario = LocalTime.of(hora.getValue(), minutoHora.getValue());
             List<Prestacion> elegidas = List.copyOf(prestaciones.getItems());
             if (elegidas.isEmpty()) throw new DatosInvalidosException("Agregá al menos un servicio.");
             boolean requiere = elegidas.stream().anyMatch(p -> p.servicio().valor().requiereVeterinario());
@@ -430,14 +407,108 @@ public final class TurnosController {
             detalle.getDiagnostico().ifPresent(d -> contenido.getChildren().add(etiqueta("Diagnóstico: " + d, "alert-info")));
             detalle.getTratamiento().ifPresent(t -> contenido.getChildren().add(etiqueta("Tratamiento: " + t, "muted")));
         }
+
         Dialog<Void> dialogo = new Dialog<>();
         dialogo.initOwner(principal.ventana());
+        dialogo.initModality(Modality.WINDOW_MODAL);
         dialogo.setTitle("Detalle del turno #" + opcion.id());
         dialogo.setResizable(true);
-        dialogo.getDialogPane().setContent(desplazable(contenido));
-        dialogo.getDialogPane().setPrefWidth(850);
-        dialogo.getDialogPane().setId("detalle-turno-dialog");
+        DialogPane panel = dialogo.getDialogPane();
+        panel.setContent(desplazable(contenido));
+        panel.setPrefWidth(850);
+        panel.setId("detalle-turno-dialog");
+
+        Label tituloAcciones = etiqueta("Acciones", "section-title");
+        FlowPane acciones = filaFlexible();
+        Button confirmar = accionDetalle(dialogo, "Confirmar turno",
+                "confirmar-turno", "primary", () -> confirmar(opcion));
+        Button consulta = accionDetalle(dialogo, "Registrar consulta",
+                "resultado-turno", null, () -> registrarConsulta(opcion));
+        Button vacuna = accionDetalle(dialogo, "Registrar vacuna",
+                "vacuna-turno", null,
+                () -> new VacunacionesController(principal).registrarVacunacion(opcion));
+        Button atender = accionDetalle(dialogo, "Marcar atendido",
+                "atender-turno", "primary", () -> atender(opcion));
+        Button cancelar = accionDetalle(dialogo, "Cancelar turno",
+                "cancelar-turno", "danger", () -> cancelar(opcion));
+        cancelar.setTooltip(new Tooltip(
+                "Solo se permite cancelar con más de 24 horas de anticipación."));
+        acciones.getChildren().setAll(confirmar, consulta, vacuna, atender, cancelar);
+        contenido.getChildren().addAll(tituloAcciones, acciones);
+
+        Runnable actualizarAcciones = () -> {
+            boolean mascotaActiva = turno.getMascota().estaActiva();
+            boolean confirmado = turno.getEstado() == EstadoTurno.CONFIRMADO;
+            boolean pendiente = turno.getEstado() == EstadoTurno.PENDIENTE;
+            boolean iniciado = !LocalDateTime.now().isBefore(turno.getFechaHoraInicio());
+            mostrarAccion(confirmar, mascotaActiva && pendiente);
+            mostrarAccion(consulta, mascotaActiva && confirmado && iniciado
+                    && turno.getDetalles().stream()
+                            .anyMatch(d -> d.getServicio().requiereRegistroMedico()));
+            mostrarAccion(vacuna, mascotaActiva && confirmado
+                    && turno.getDetalles().stream().anyMatch(d ->
+                            d.getServicio() instanceof Vacunacion
+                                    && d.getAplicacionVacuna().isEmpty()));
+            mostrarAccion(atender, mascotaActiva && confirmado && iniciado);
+            mostrarAccion(cancelar, (pendiente || confirmado)
+                    && Duration.between(LocalDateTime.now(), turno.getFechaHoraInicio())
+                            .compareTo(Duration.ofHours(24)) > 0);
+            boolean hayAcciones = List.of(confirmar, consulta, vacuna, atender, cancelar)
+                    .stream().anyMatch(Button::isVisible);
+            tituloAcciones.setVisible(hayAcciones);
+            tituloAcciones.setManaged(hayAcciones);
+            acciones.setVisible(hayAcciones);
+            acciones.setManaged(hayAcciones);
+        };
+        Timeline reloj = new Timeline(new KeyFrame(javafx.util.Duration.seconds(1),
+                evento -> actualizarAcciones.run()));
+        reloj.setCycleCount(Timeline.INDEFINITE);
+        Window ventanaPropietaria = principal.ventana();
+        javafx.beans.InvalidationListener cierrePropietario = observable -> {
+            if (!ventanaPropietaria.isShowing()) dialogo.close();
+        };
+        javafx.event.EventHandler<WindowEvent> cerrarDialogoAntesDeAplicacion =
+                evento -> dialogo.close();
+        ventanaPropietaria.showingProperty().addListener(cierrePropietario);
+        ventanaPropietaria.addEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST,
+                cerrarDialogoAntesDeAplicacion);
+        dialogo.setOnShown(evento -> {
+            panel.getScene().addEventFilter(KeyEvent.KEY_PRESSED, tecla -> {
+                if (tecla.getCode() == KeyCode.ESCAPE) {
+                    dialogo.close();
+                    tecla.consume();
+                }
+            });
+            actualizarAcciones.run();
+            reloj.playFromStart();
+        });
+        dialogo.setOnHidden(evento -> {
+            reloj.stop();
+            ventanaPropietaria.showingProperty().removeListener(cierrePropietario);
+            ventanaPropietaria.removeEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST,
+                    cerrarDialogoAntesDeAplicacion);
+        });
+        ButtonType cerrarInterno = new ButtonType("Cerrar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        panel.getButtonTypes().add(cerrarInterno);
+        Button botonCerrarInterno = (Button) panel.lookupButton(cerrarInterno);
+        botonCerrarInterno.setVisible(false);
+        botonCerrarInterno.setManaged(false);
         dialogo.show();
+    }
+
+    private static Button accionDetalle(Dialog<Void> dialogo, String texto,
+            String id, String estilo, Runnable accion) {
+        Button boton = boton(texto, id, () -> {
+            dialogo.close();
+            accion.run();
+        });
+        if (estilo != null) boton.getStyleClass().add(estilo);
+        return boton;
+    }
+
+    private static void mostrarAccion(Button boton, boolean visible) {
+        boton.setVisible(visible);
+        boton.setManaged(visible);
     }
 
     private void confirmar(Opcion<Turno> opcion) {
@@ -460,10 +531,12 @@ public final class TurnosController {
         ComboBox<DetalleOpcion> detalle = combo("consulta-detalle", opciones);
         TextArea diagnostico = new TextArea();
         diagnostico.setId("consulta-diagnostico");
+        diagnostico.setPromptText("Ej.: Sin alteraciones");
         diagnostico.setWrapText(true);
         diagnostico.setPrefRowCount(3);
         TextArea tratamiento = new TextArea();
         tratamiento.setId("consulta-tratamiento");
+        tratamiento.setPromptText("Ej.: Control anual");
         tratamiento.setWrapText(true);
         tratamiento.setPrefRowCount(3);
         detalle.valueProperty().addListener((o, a, b) -> {
@@ -543,6 +616,20 @@ public final class TurnosController {
         icono.getStyleClass().add("table-action-icon");
         boton.setGraphic(icono);
         return boton;
+    }
+
+    private static StringConverter<Integer> conversorDosDigitos() {
+        return new StringConverter<>() {
+            @Override
+            public String toString(Integer valor) {
+                return valor == null ? "" : String.format(java.util.Locale.ROOT, "%02d", valor);
+            }
+
+            @Override
+            public Integer fromString(String texto) {
+                return Integer.valueOf(texto.strip());
+            }
+        };
     }
 
     private record Prestacion(Opcion<Servicio> servicio, int minutos, String observaciones) {
