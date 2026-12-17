@@ -220,6 +220,7 @@ public class PrincipalController {
             {
                 insignia.getStyleClass().add("status-badge");
                 setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+                setAlignment(javafx.geometry.Pos.CENTER);
             }
 
             @Override
@@ -382,9 +383,14 @@ public class PrincipalController {
 
         TableView<Opcion<Servicio>> servicios = tabla("catalogo-servicios");
         servicios.getColumns().add(columna("Servicio", o -> o.valor().getNombre()));
-        servicios.getColumns().add(columna("Duración base", o ->
-                o.valor().getDuracionMinutos() + " min"));
-        servicios.getColumns().add(columna("Precio vigente", o -> dinero(o.valor().calcularImporte())));
+        TableColumn<Opcion<Servicio>, String> duracion = columna("Duración base", o ->
+                o.valor().getDuracionMinutos() + " min");
+        duracion.setStyle("-fx-alignment: CENTER-RIGHT;");
+        servicios.getColumns().add(duracion);
+        TableColumn<Opcion<Servicio>, String> precio =
+                columna("Precio vigente", o -> dinero(o.valor().calcularImporte()));
+        precio.setStyle("-fx-alignment: CENTER-RIGHT;");
+        servicios.getColumns().add(precio);
         servicios.getColumns().add(columna("Requiere veterinario",
                 o -> o.valor().requiereVeterinario() ? "Sí" : "No"));
         javafx.collections.transformation.FilteredList<Opcion<Servicio>> serviciosFiltrados =
@@ -410,7 +416,10 @@ public class PrincipalController {
         TableView<Opcion<Vacuna>> vacunas = tabla("catalogo-vacunas");
         vacunas.getColumns().add(columna("Vacuna", o -> o.valor().getNombreComercial()));
         vacunas.getColumns().add(columna("Enfermedad que previene", o -> o.valor().getEnfermedadQuePreviene()));
-        vacunas.getColumns().add(columna("Periodicidad", o -> o.valor().getPeriodicidadMeses() + " meses"));
+        TableColumn<Opcion<Vacuna>, String> periodicidad = columna("Periodicidad",
+                o -> o.valor().getPeriodicidadMeses() + " meses");
+        periodicidad.setStyle("-fx-alignment: CENTER-RIGHT;");
+        vacunas.getColumns().add(periodicidad);
         javafx.collections.transformation.FilteredList<Opcion<Vacuna>> vacunasFiltradas =
                 new javafx.collections.transformation.FilteredList<>(
                         javafx.collections.FXCollections.observableArrayList(datos.vacunas()));
